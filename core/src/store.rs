@@ -182,7 +182,7 @@ mod tests {
     use crate::testutil::block_on;
 
     #[test]
-    fn only_sealed_shaped_bytes_can_be_stored() {
+    fn headshot_only_sealed() {
         assert_eq!(SealedHeadshot::from_bytes(vec![]), Err(NotSealed));
         assert_eq!(SealedHeadshot::from_bytes(vec![1; MIN_SEALED_HEADSHOT - 1]), Err(NotSealed), "too short");
         assert_eq!(SealedHeadshot::from_bytes(vec![1; MAX_SEALED_HEADSHOT + 1]), Err(NotSealed), "too long");
@@ -192,6 +192,23 @@ mod tests {
         assert_eq!(SealedHeadshot::from_bytes(jpeg), Err(NotSealed), "image bytes are not a sealed box");
         assert!(SealedHeadshot::from_bytes(vec![1; MIN_SEALED_HEADSHOT]).is_ok());
         assert!(SealedHeadshot::from_bytes(vec![1; MAX_SEALED_HEADSHOT]).is_ok());
+        // A real JPEG (what the browser has before sealing) is refused; the same JPEG sealed is stored as
+        // ciphertext, and what the store hands back is exactly that ciphertext, never the picture.
+        let mut picture = Vec::new();
+        jpeg_encoder::Encoder::new(&mut picture, 85)
+            .encode(&[90u8; 32 * 32 * 3], 32, 32, jpeg_encoder::ColorType::Rgb)
+            .unwrap();
+        assert_eq!(SealedHeadshot::from_bytes(picture.clone()), Err(NotSealed), "a plain picture is not stored");
+        let (_, public) = hmmly_keys_core::seal::generate_keypair().unwrap();
+        let sealed = hmmly_keys_core::seal::seal(&public, &picture, b"headshot/test").unwrap();
+        let store = MemoryStore::new();
+        block_on(store.put("acc", SealedHeadshot::from_bytes(sealed.clone()).unwrap(), 1)).unwrap();
+        let stored = block_on(store.get("acc")).unwrap().unwrap().sealed.into_bytes();
+        assert_eq!(stored, sealed);
+        assert!(
+            !stored.windows(32).any(|w| picture.windows(32).any(|p| p == w)),
+            "no part of the picture is in what is stored"
+        );
     }
 
     #[test]

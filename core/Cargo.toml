@@ -47,6 +47,5 @@ pedantic = { level = "allow", priority = -1 }
 # Intentional: `!(x > t)` is true for NaN, so a NaN score fails closed. Rewriting it with `<=` would let NaN pass.
 neg_cmp_op_on_partial_ord = "allow"
 # Moved code, to be cleaned up one lint per commit (each is a plain default-clippy finding, no behaviour change).
-len_without_is_empty         = "allow"
 if_same_then_else            = "allow"
 useless_vec                  = "allow"

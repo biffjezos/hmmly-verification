@@ -107,8 +107,10 @@ impl Sessions {
         (now.duration_since(s.opened) < TTL).then_some(s)
     }
 
-    /// How many sessions are open (expired ones count until the next `open` sweeps them).
-    pub fn len(&self) -> usize {
+    /// How many sessions are open (expired ones count until the next `open` sweeps them). Tests only: the
+    /// application has no use for it, so it is not part of the public surface.
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
         self.inner.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 }

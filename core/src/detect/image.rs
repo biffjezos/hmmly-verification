@@ -1,7 +1,7 @@
 //! JPEG decoding with hard limits, plus the small amount of image maths the models need:
 //! letterbox, bilinear affine warp and a tiny grayscale thumbnail. Everything is bounds-safe.
 
-use super::thresholds::*;
+use super::thresholds::{MAX_PIXELS, MAX_SIDE, MIN_SIDE, STATIC_GRID};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;
@@ -127,11 +127,11 @@ impl Affine {
     }
 
     /// Map from a `size`x`size` crop image to frame pixels: the crop shows a square of side
-    /// `side` centred on `center`, turned by `rot` radians (crop +x points along angle `rot`).
-    pub fn crop(center: (f32, f32), side: f32, rot: f32, size: usize) -> Affine {
+    /// `span` centred on `center`, turned by `rot` radians (crop +x points along angle `rot`).
+    pub fn crop(center: (f32, f32), span: f32, rot: f32, size: usize) -> Affine {
         let (sin, cos) = rot.sin_cos();
-        let s = side / size as f32;
-        let h = side / 2.0;
+        let s = span / size as f32;
+        let h = span / 2.0;
         Affine {
             a: cos * s,
             b: -sin * s,

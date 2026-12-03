@@ -18,7 +18,7 @@ use std::time::Instant;
 use image::ImageError;
 use net::Plan;
 use pose::FrameObs;
-use thresholds::*;
+use thresholds::{MAX_THREADS, STATIC_EPS, STATIC_MIN_CHANGED_PERCENT};
 // One definition of the frame bounds: the channel and the HTTP layer use the same numbers as the detector.
 pub use thresholds::{MAX_FRAMES, MIN_FRAMES};
 
@@ -239,7 +239,7 @@ where
     T: Send,
     F: Fn(&[u8]) -> Result<T, ImageError> + Sync,
 {
-    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let workers = cores.min(MAX_THREADS).min(frames.len()).max(1);
     let next = AtomicUsize::new(0);
     let slots: Mutex<Vec<Option<Result<T, ImageError>>>> = Mutex::new(frames.iter().map(|_| None).collect());
@@ -263,7 +263,7 @@ where
         }
         work();
     });
-    let slots = slots.into_inner().unwrap_or_else(|p| p.into_inner());
+    let slots = slots.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
     slots.into_iter().map(|s| s.unwrap_or(Err(ImageError::Bad))).collect()
 }
 

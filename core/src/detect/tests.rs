@@ -63,7 +63,7 @@ fn model_files_match_sha256sums() {
                 (file.trim().trim_start_matches('*') == name).then_some(hash)
             })
             .expect("listed in SHA256SUMS");
-        let got: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
+        let got = crate::session::hex(&Sha256::digest(bytes));
         assert_eq!(got, want, "{name}");
     }
 }

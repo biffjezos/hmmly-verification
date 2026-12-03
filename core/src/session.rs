@@ -6,7 +6,8 @@
 
 use std::{
     collections::HashMap,
-    sync::Mutex,
+    fmt::Write,
+    sync::{Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -46,7 +47,10 @@ pub struct Sessions {
 
 /// Lower-case hex.
 pub(crate) fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|x| format!("{x:02x}")).collect()
+    bytes.iter().fold(String::new(), |mut out, b| {
+        let _ = write!(out, "{b:02x}");
+        out
+    })
 }
 
 /// 128 random bits as hex.
@@ -87,7 +91,7 @@ impl Sessions {
         challenge: Challenge,
         private_key: Zeroizing<Vec<u8>>,
     ) -> Result<String, OpenError> {
-        let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut map = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         map.retain(|_, s| now.duration_since(s.opened) < TTL && s.owner != owner);
         if map.len() >= MAX_SESSIONS {
             return Err(OpenError::Full);
@@ -100,7 +104,7 @@ impl Sessions {
     /// Take the session out (one attempt only). `None` if it does not exist, has expired, or belongs to someone
     /// else; an expired or foreign session is not consumed by a stranger's guess.
     pub fn take(&self, now: Instant, id: &str, owner: &str) -> Option<Session> {
-        let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut map = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let s = map.get(id)?;
         if s.owner != owner {
             return None;
@@ -113,7 +117,7 @@ impl Sessions {
     /// application has no use for it, so it is not part of the public surface.
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner()).len()
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner).len()
     }
 }
 
@@ -171,6 +175,12 @@ mod tests {
         assert_eq!(s.open(t0, "one-too-many", Challenge::Blink, key()), Err(OpenError::Full));
         // the same owner may still replace its own
         assert!(s.open(t0, "o1", Challenge::Blink, key()).is_ok());
+    }
+
+    #[test]
+    fn hex_is_lower_case_two_digits_per_byte() {
+        assert_eq!(hex(&[0x00, 0xab, 0xff, 0x07]), "00abff07");
+        assert_eq!(hex(&[]), "");
     }
 
     #[test]

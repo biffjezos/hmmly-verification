@@ -136,7 +136,7 @@ mod tests {
             fx["sealedFrames"].as_array().unwrap().iter().map(|f| B64.decode(f.as_str().unwrap()).unwrap()).collect();
         let frames =
             open_frames(&private, &text("sessionId"), &sealed).expect("the service opens what the browser sealed");
-        let hex: Vec<String> = frames.iter().map(|f| f.iter().map(|b| format!("{b:02x}")).collect()).collect();
+        let hex: Vec<String> = frames.iter().map(|f| crate::session::hex(f)).collect();
         let expected: Vec<String> =
             fx["plaintextHex"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
         assert_eq!(hex, expected);

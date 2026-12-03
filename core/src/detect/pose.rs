@@ -2,7 +2,10 @@
 //! observations (no models, no pixels), so the rules can be unit-tested directly.
 
 use super::boxes::iou;
-use super::thresholds::*;
+use super::thresholds::{
+    EAR_CLOSED_CEILING, EAR_CLOSED_RATIO, EAR_OPEN_RATIO, FIST_MAX_EXTENDED, FOUR_FINGERS_MIN_EXTENDED,
+    HAND_DISTINCT_IOU, MIN_FRAME_PERCENT, MIN_FRAMES_OK, OPEN_PALM_MIN_EXTENDED,
+};
 use super::{Challenge, Reason};
 
 /// One detected hand in one frame.

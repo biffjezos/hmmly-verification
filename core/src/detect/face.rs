@@ -3,7 +3,7 @@
 use super::boxes;
 use super::image::{Affine, Rgb, letterbox_to_frame, warp};
 use super::net::{self, Plan};
-use super::thresholds::*;
+use super::thresholds::{FACE_ENLARGE, FACE_NMS_IOU, FACE_PRESENCE_LOGIT_MIN, FACE_SCORE_MIN};
 
 const DET_SIDE: usize = 128;
 const MESH_SIDE: usize = 256;
@@ -48,7 +48,7 @@ pub fn ear(pts: &[(f32, f32)]) -> Option<f32> {
 pub fn observe(det_net: &Plan, mesh_net: &Plan, img: &Rgb, anchors: &[(f32, f32)]) -> Option<f32> {
     let to_frame = letterbox_to_frame(img.w, img.h, DET_SIDE);
     let input: Vec<f32> = warp(img, &to_frame, DET_SIDE).into_iter().map(detector_norm).collect();
-    let outs = net::run(det_net, DET_SIDE, input)?;
+    let outs = net::run(det_net, DET_SIDE, &input)?;
     let faces = boxes::decode(outs.first()?, outs.get(1)?, anchors, DET_SIDE as f32, 6, FACE_SCORE_MIN, FACE_NMS_IOU);
     let best = faces.first()?;
     let (e0, e1) = (
@@ -64,7 +64,7 @@ pub fn observe(det_net: &Plan, mesh_net: &Plan, img: &Rgb, anchors: &[(f32, f32)
     }
     let crop = Affine::crop(((p0.0 + p1.0) / 2.0, (p0.1 + p1.1) / 2.0), side, rot, MESH_SIDE);
     let input: Vec<f32> = warp(img, &crop, MESH_SIDE).into_iter().map(mesh_norm).collect();
-    let outs = net::run(mesh_net, MESH_SIDE, input)?;
+    let outs = net::run(mesh_net, MESH_SIDE, &input)?;
     if !(outs.get(1)?.first().copied()? > FACE_PRESENCE_LOGIT_MIN) {
         return None;
     }

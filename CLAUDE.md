@@ -50,7 +50,6 @@ counts as a standards regression. Each row is removed in its own commit; remove 
 
 | Allow in `core/Cargo.toml` | Why | Removed by |
 |---|---|---|
-| group style: `redundant_closure_for_method_calls`, `wildcard_imports`, `explicit_iter_loop`, `map_unwrap_or`, `needless_pass_by_value`, `similar_names`, `format_collect`, `format_push_string` | ~19 findings, no behaviour | 4g, own commit |
 | group time: `duration_suboptimal_units`, `unchecked_time_subtraction` | 4 findings | 4g, own commit |
 | group float: `manual_midpoint`, `float_cmp` | 5 findings in the detector | 4g, own commit, detector tests green |
 | group casts: `cast_precision_loss`, `cast_possible_truncation`, `cast_sign_loss`, `cast_possible_wrap` | 23 findings in the detector | 4g, own commit, detector tests green |

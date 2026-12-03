@@ -4,7 +4,9 @@ use super::boxes;
 use super::image::{Affine, Rgb, letterbox_to_frame, warp};
 use super::net::{self, Plan};
 use super::pose::{HandObs, distinct_hands};
-use super::thresholds::*;
+use super::thresholds::{
+    FINGER_MARGIN, HAND_PRESENCE_MIN, MAX_PALMS, PALM_ENLARGE, PALM_NMS_IOU, PALM_SCORE_MIN, PALM_SHIFT_UP,
+};
 
 const PALM_SIDE: usize = 192;
 const LM_SIDE: usize = 224;
@@ -65,7 +67,7 @@ fn hand_crop(kps: &[(f32, f32)]) -> Option<Affine> {
 pub fn observe(palm_net: &Plan, lm_net: &Plan, img: &Rgb, anchors: &[(f32, f32)]) -> Vec<HandObs> {
     let to_frame = letterbox_to_frame(img.w, img.h, PALM_SIDE);
     let input = warp(img, &to_frame, PALM_SIDE);
-    let Some(outs) = net::run(palm_net, PALM_SIDE, input) else { return Vec::new() };
+    let Some(outs) = net::run(palm_net, PALM_SIDE, &input) else { return Vec::new() };
     let (Some(raw), Some(logits)) = (outs.first(), outs.get(1)) else { return Vec::new() };
     let mut palms = boxes::decode(raw, logits, anchors, PALM_SIDE as f32, 7, PALM_SCORE_MIN, PALM_NMS_IOU);
     palms.truncate(MAX_PALMS);
@@ -75,7 +77,7 @@ pub fn observe(palm_net: &Plan, lm_net: &Plan, img: &Rgb, anchors: &[(f32, f32)]
         // Move the palm from letterbox pixels to frame pixels.
         let kps: Vec<(f32, f32)> = palm.kps.iter().map(|&(x, y)| to_frame.apply(x, y)).collect();
         let Some(crop) = hand_crop(&kps) else { continue };
-        let Some(outs) = net::run(lm_net, LM_SIDE, warp(img, &crop, LM_SIDE)) else { continue };
+        let Some(outs) = net::run(lm_net, LM_SIDE, &warp(img, &crop, LM_SIDE)) else { continue };
         let presence = outs.get(1).and_then(|v| v.first().copied()).unwrap_or(0.0);
         if !(presence >= HAND_PRESENCE_MIN) {
             continue;

@@ -259,7 +259,7 @@ where
         // Spawned threads get a roomy stack for the nets; the caller works too, so a failed
         // spawn only means less parallelism.
         for _ in 1..workers {
-            let _ = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, &work);
+            let _ = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, work);
         }
         work();
     });

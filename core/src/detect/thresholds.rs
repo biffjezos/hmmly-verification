@@ -63,6 +63,7 @@ pub const FOUR_FINGERS_MIN_EXTENDED: u8 = 4;
 pub const OPEN_PALM_MIN_EXTENDED: u8 = 4;
 /// Most extended fingers a fist may have.
 pub const FIST_MAX_EXTENDED: u8 = 0;
+const _: () = assert!(FIST_MAX_EXTENDED == 0, "is_fist compares with ==; update it if this changes");
 /// Two hands whose boxes overlap (IoU) at or above this are treated as one hand.
 pub const HAND_DISTINCT_IOU: f32 = 0.3;
 

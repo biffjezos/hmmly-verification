@@ -22,6 +22,8 @@ jobs:
         with: { persist-credentials: false }
       # rust-toolchain.toml pins the compiler; rustup installs it on first use.
       - run: cargo fmt --all --check
+      # The embedded detector models must be exactly the files in SHA256SUMS (a test checks the embedded bytes too).
+      - run: cd core/models && sha256sum -c SHA256SUMS
       # Plain build of every crate: dev-dependencies (used by --all-targets) can switch on features a consumer would not get.
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings

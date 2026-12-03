@@ -6,5 +6,38 @@ edition.workspace      = true
 rust-version.workspace = true
 publish.workspace      = true
 
-[lints]
-workspace = true
+[dependencies]
+# Sealed box (HPKE, P-256) from the owner's key library; pin the TAG, never a branch.
+hmmly-keys-core = { git = "https://github.com/biffjezos/hmmly-keys", tag = "v0.5.0" }
+# Pure-Rust ONNX runtime for the pose models (no native libraries, nothing downloaded at build or run time).
+tract-onnx      = "0.23"
+# JPEG decoding only; frames live in memory and are never written anywhere.
+zune-jpeg       = "0.4"
+# Wipes the private key and the decrypted frames when they are dropped.
+zeroize         = "1"
+rand            = "0.8"
+tracing         = "0.1"
+
+[dev-dependencies]
+sha2         = "0.10"
+base64       = "0.22"
+serde_json   = "1"
+# Builds synthetic JPEGs for the tests only.
+jpeg-encoder = "0.6"
+
+# TEMPORARY: the code is moved unchanged from bbn and does not yet meet the workspace lints (missing docs, numeric
+# casts in the detector). Each relaxation below is removed in its own commit until `[lints] workspace = true` holds.
+[lints.rust]
+unsafe_code  = "forbid"
+missing_docs = "allow"
+
+[lints.clippy]
+pedantic = { level = "allow", priority = -1 }
+# Intentional: `!(x > t)` is true for NaN, so a NaN score fails closed. Rewriting it with `<=` would let NaN pass.
+neg_cmp_op_on_partial_ord = "allow"
+# Moved code, to be cleaned up one lint per commit (each is a plain default-clippy finding, no behaviour change).
+absurd_extreme_comparisons   = "allow"
+needless_borrows_for_generic_args = "allow"
+len_without_is_empty         = "allow"
+if_same_then_else            = "allow"
+useless_vec                  = "allow"

@@ -1,1 +1,7 @@
-//! Live-presence check library. Scaffold only: the code arrives in later commits (see `CHANGELOG.md`).
+//! Live-presence check library: sealed frame channel, pose detector and sessions.
+//! Moved from bbn's verification-service; the remaining parts (attestation, headshot store, service logic) follow
+//! in separate commits (see `CHANGELOG.md`).
+
+pub mod channel;
+pub mod detect;
+pub mod session;

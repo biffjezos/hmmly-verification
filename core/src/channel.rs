@@ -27,17 +27,25 @@ pub fn frame_context(session_id: &str, count: usize, index: usize) -> Vec<u8> {
     format!("bbn/verify/frames/v1/{session_id}/{count}/{index}").into_bytes()
 }
 
+/// The shape of a set of sealed frames, decided before anything is decrypted.
+pub(crate) fn check_shape(sealed: &[Vec<u8>]) -> Result<(), ChannelError> {
+    if (MIN_FRAMES..=MAX_FRAMES).contains(&sealed.len())
+        && sealed.iter().all(|f| !f.is_empty() && f.len() <= MAX_SEALED_FRAME)
+    {
+        Ok(())
+    } else {
+        Err(ChannelError::Shape)
+    }
+}
+
 /// Open every frame, in order. All or nothing: one bad frame fails the attempt.
 pub fn open_frames(
     private_key: &[u8],
     session_id: &str,
     sealed: &[Vec<u8>],
 ) -> Result<Vec<Zeroizing<Vec<u8>>>, ChannelError> {
+    check_shape(sealed)?;
     let count = sealed.len();
-    if !(MIN_FRAMES..=MAX_FRAMES).contains(&count) || sealed.iter().any(|f| f.is_empty() || f.len() > MAX_SEALED_FRAME)
-    {
-        return Err(ChannelError::Shape);
-    }
     sealed
         .iter()
         .enumerate()

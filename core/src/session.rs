@@ -39,11 +39,16 @@ pub struct Sessions {
     inner: Mutex<HashMap<String, Session>>,
 }
 
+/// Lower-case hex.
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|x| format!("{x:02x}")).collect()
+}
+
 /// 128 random bits as hex.
 fn random_id() -> String {
     let mut b = [0u8; 16];
     OsRng.fill_bytes(&mut b);
-    b.iter().map(|x| format!("{x:02x}")).collect()
+    hex(&b)
 }
 
 /// A random challenge, from the operating system's random source (not from anything the client sends).

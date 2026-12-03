@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use rand::{rngs::OsRng, RngCore};
+use rand::{RngCore, rngs::OsRng};
 use zeroize::Zeroizing;
 
 use crate::detect::Challenge;
@@ -48,7 +48,8 @@ fn random_id() -> String {
 
 /// A random challenge, from the operating system's random source (not from anything the client sends).
 pub fn pick_challenge() -> Challenge {
-    const ALL: [Challenge; 4] = [Challenge::FourFingers, Challenge::FistAndPalm, Challenge::BothPalms, Challenge::Blink];
+    const ALL: [Challenge; 4] =
+        [Challenge::FourFingers, Challenge::FistAndPalm, Challenge::BothPalms, Challenge::Blink];
     let mut b = [0u8; 1];
     OsRng.fill_bytes(&mut b);
     ALL[usize::from(b[0]) % ALL.len()]
@@ -66,7 +67,12 @@ pub fn wire_name(c: Challenge) -> &'static str {
 
 impl Sessions {
     /// Open a session for `owner` and return its id. The owner's earlier session (if any) is dropped, key wiped.
-    pub fn open(&self, owner: &str, challenge: Challenge, private_key: Zeroizing<Vec<u8>>) -> Result<String, OpenError> {
+    pub fn open(
+        &self,
+        owner: &str,
+        challenge: Challenge,
+        private_key: Zeroizing<Vec<u8>>,
+    ) -> Result<String, OpenError> {
         let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
         map.retain(|_, s| now.duration_since(s.opened) < TTL && s.owner != owner);

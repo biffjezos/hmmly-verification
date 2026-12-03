@@ -11,8 +11,8 @@ mod pose;
 mod thresholds;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use image::ImageError;
@@ -137,10 +137,7 @@ impl Detector {
                 hands: Vec::new(),
                 ear: face::observe(&self.face_det, &self.face_mesh, img, &self.face_anchors),
             },
-            _ => FrameObs {
-                hands: hand::observe(&self.palm, &self.hand, img, &self.palm_anchors),
-                ear: None,
-            },
+            _ => FrameObs { hands: hand::observe(&self.palm, &self.hand, img, &self.palm_anchors), ear: None },
         }
     }
 }
@@ -171,8 +168,7 @@ where
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
     let workers = cores.min(MAX_THREADS).min(frames.len()).max(1);
     let next = AtomicUsize::new(0);
-    let slots: Mutex<Vec<Option<Result<T, ImageError>>>> =
-        Mutex::new(frames.iter().map(|_| None).collect());
+    let slots: Mutex<Vec<Option<Result<T, ImageError>>>> = Mutex::new(frames.iter().map(|_| None).collect());
     let work = || {
         loop {
             let i = next.fetch_add(1, Ordering::Relaxed);

@@ -51,11 +51,10 @@ fn frame_matches(challenge: Challenge, hands: &[HandObs]) -> bool {
     let hands = distinct_hands(hands);
     match challenge {
         Challenge::FourFingers => hands.len() == 1 && hands[0].extended >= FOUR_FINGERS_MIN_EXTENDED,
-        Challenge::FistAndPalm => {
-            hands.iter().enumerate().any(|(i, a)| {
-                hands.iter().enumerate().any(|(j, b)| i != j && is_fist(a) && is_open(b))
-            })
-        }
+        Challenge::FistAndPalm => hands
+            .iter()
+            .enumerate()
+            .any(|(i, a)| hands.iter().enumerate().any(|(j, b)| i != j && is_fist(a) && is_open(b))),
         Challenge::BothPalms => hands.iter().filter(|h| is_open(h)).count() >= 2,
         Challenge::Blink => false,
     }
@@ -70,8 +69,7 @@ fn median(values: &[f32]) -> f32 {
 }
 
 fn decide_blink(frames: &[FrameObs]) -> Reason {
-    let ears: Vec<f32> =
-        frames.iter().filter_map(|f| f.ear).filter(|e| e.is_finite() && *e > 0.0).collect();
+    let ears: Vec<f32> = frames.iter().filter_map(|f| f.ear).filter(|e| e.is_finite() && *e > 0.0).collect();
     if !enough(ears.len(), frames.len()) {
         return Reason::NoFace;
     }
@@ -110,9 +108,7 @@ mod tests {
 
     /// `n` frames, the first `good` of them carrying `hands`.
     fn clip(n: usize, good: usize, hands: &[HandObs]) -> Vec<FrameObs> {
-        (0..n)
-            .map(|i| FrameObs { hands: if i < good { hands.to_vec() } else { Vec::new() }, ear: None })
-            .collect()
+        (0..n).map(|i| FrameObs { hands: if i < good { hands.to_vec() } else { Vec::new() }, ear: None }).collect()
     }
 
     #[test]

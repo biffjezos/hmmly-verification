@@ -28,9 +28,14 @@ pub fn frame_context(session_id: &str, count: usize, index: usize) -> Vec<u8> {
 }
 
 /// Open every frame, in order. All or nothing: one bad frame fails the attempt.
-pub fn open_frames(private_key: &[u8], session_id: &str, sealed: &[Vec<u8>]) -> Result<Vec<Zeroizing<Vec<u8>>>, ChannelError> {
+pub fn open_frames(
+    private_key: &[u8],
+    session_id: &str,
+    sealed: &[Vec<u8>],
+) -> Result<Vec<Zeroizing<Vec<u8>>>, ChannelError> {
     let count = sealed.len();
-    if !(MIN_FRAMES..=MAX_FRAMES).contains(&count) || sealed.iter().any(|f| f.is_empty() || f.len() > MAX_SEALED_FRAME) {
+    if !(MIN_FRAMES..=MAX_FRAMES).contains(&count) || sealed.iter().any(|f| f.is_empty() || f.len() > MAX_SEALED_FRAME)
+    {
         return Err(ChannelError::Shape);
     }
     sealed
@@ -45,7 +50,9 @@ mod tests {
     use super::*;
 
     fn sealed_set(public: &[u8], session: &str, count: usize) -> Vec<Vec<u8>> {
-        (0..count).map(|i| seal::seal(public, format!("frame {i}").as_bytes(), &frame_context(session, count, i)).unwrap()).collect()
+        (0..count)
+            .map(|i| seal::seal(public, format!("frame {i}").as_bytes(), &frame_context(session, count, i)).unwrap())
+            .collect()
     }
 
     #[test]
@@ -92,7 +99,10 @@ mod tests {
     #[test]
     fn the_shape_is_checked_before_any_decryption() {
         let (private, public) = seal::generate_keypair().unwrap();
-        assert_eq!(open_frames(&private, "s", &sealed_set(&public, "s", MIN_FRAMES - 1)).err(), Some(ChannelError::Shape));
+        assert_eq!(
+            open_frames(&private, "s", &sealed_set(&public, "s", MIN_FRAMES - 1)).err(),
+            Some(ChannelError::Shape)
+        );
         let too_many = vec![vec![1u8; 100]; MAX_FRAMES + 1];
         assert_eq!(open_frames(&private, "s", &too_many).err(), Some(ChannelError::Shape));
         let mut empty = sealed_set(&public, "s", 5);
@@ -107,14 +117,18 @@ mod tests {
     // verify_channel_test.js writes it). If either side changes the context or the format, this fails.
     #[test]
     fn frames_sealed_by_the_browser_code_open_in_the_service() {
-        use base64::{engine::general_purpose::STANDARD as B64, Engine};
-        let fx: serde_json::Value = serde_json::from_str(include_str!("../tests/fixtures/js_sealed_frames.json")).unwrap();
+        use base64::{Engine, engine::general_purpose::STANDARD as B64};
+        let fx: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/js_sealed_frames.json")).unwrap();
         let text = |k: &str| fx[k].as_str().unwrap().to_string();
         let private = B64.decode(text("privateKeyPkcs8")).unwrap();
-        let sealed: Vec<Vec<u8>> = fx["sealedFrames"].as_array().unwrap().iter().map(|f| B64.decode(f.as_str().unwrap()).unwrap()).collect();
-        let frames = open_frames(&private, &text("sessionId"), &sealed).expect("the service opens what the browser sealed");
+        let sealed: Vec<Vec<u8>> =
+            fx["sealedFrames"].as_array().unwrap().iter().map(|f| B64.decode(f.as_str().unwrap()).unwrap()).collect();
+        let frames =
+            open_frames(&private, &text("sessionId"), &sealed).expect("the service opens what the browser sealed");
         let hex: Vec<String> = frames.iter().map(|f| f.iter().map(|b| format!("{b:02x}")).collect()).collect();
-        let expected: Vec<String> = fx["plaintextHex"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+        let expected: Vec<String> =
+            fx["plaintextHex"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
         assert_eq!(hex, expected);
         // and the browser's own context string is the one this service builds
         assert_eq!(String::from_utf8(frame_context("abc", 6, 3)).unwrap(), "bbn/verify/frames/v1/abc/6/3");

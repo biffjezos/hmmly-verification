@@ -43,8 +43,7 @@ fn refs(v: &[Vec<u8>]) -> Vec<&[u8]> {
     v.iter().map(Vec::as_slice).collect()
 }
 
-const ALL: [Challenge; 4] =
-    [Challenge::FourFingers, Challenge::FistAndPalm, Challenge::BothPalms, Challenge::Blink];
+const ALL: [Challenge; 4] = [Challenge::FourFingers, Challenge::FistAndPalm, Challenge::BothPalms, Challenge::Blink];
 
 #[test]
 fn model_files_match_sha256sums() {
@@ -142,9 +141,7 @@ fn blank_gray_noise_and_gradient_do_not_pass_and_do_not_panic() {
     let sets: Vec<Vec<Vec<u8>>> = vec![
         (0..6).map(|i| gray_rgb(640, 480, 90 + 12 * i)).collect(),
         (0..6).map(|i| noise(320, 240, i as u32)).collect(),
-        (0..6)
-            .map(|i| rgb_jpeg(256, 192, |x, y| [(x + i * 9) as u8, y as u8, (x + y) as u8]))
-            .collect(),
+        (0..6).map(|i| rgb_jpeg(256, 192, |x, y| [(x + i * 9) as u8, y as u8, (x + y) as u8])).collect(),
         // Grayscale JPEGs (one component) with varying content.
         (0..6)
             .map(|i| {

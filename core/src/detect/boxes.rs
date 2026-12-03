@@ -88,9 +88,8 @@ pub fn decode(
         let cx = (row[0] / input + ax) * input;
         let cy = (row[1] / input + ay) * input;
         let (w, h) = (row[2], row[3]);
-        let kps = (0..n_kp)
-            .map(|k| ((row[4 + 2 * k] / input + ax) * input, (row[5 + 2 * k] / input + ay) * input))
-            .collect();
+        let kps =
+            (0..n_kp).map(|k| ((row[4 + 2 * k] / input + ax) * input, (row[5 + 2 * k] / input + ay) * input)).collect();
         cands.push(Det { x0: cx - w / 2.0, y0: cy - h / 2.0, x1: cx + w / 2.0, y1: cy + h / 2.0, score, kps });
     }
     nms(cands, nms_iou)

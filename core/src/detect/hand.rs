@@ -67,8 +67,7 @@ pub fn observe(palm_net: &Plan, lm_net: &Plan, img: &Rgb, anchors: &[(f32, f32)]
     let input = warp(img, &to_frame, PALM_SIDE);
     let Some(outs) = net::run(palm_net, PALM_SIDE, input) else { return Vec::new() };
     let (Some(raw), Some(logits)) = (outs.first(), outs.get(1)) else { return Vec::new() };
-    let mut palms =
-        boxes::decode(raw, logits, anchors, PALM_SIDE as f32, 7, PALM_SCORE_MIN, PALM_NMS_IOU);
+    let mut palms = boxes::decode(raw, logits, anchors, PALM_SIDE as f32, 7, PALM_SCORE_MIN, PALM_NMS_IOU);
     palms.truncate(MAX_PALMS);
 
     let mut hands = Vec::new();
@@ -140,12 +139,8 @@ mod tests {
 
     #[test]
     fn finger_state_is_rotation_and_mirror_invariant() {
-        let cases = [
-            ([false; 4], 0u8),
-            ([true; 4], 4),
-            ([true, false, false, false], 1),
-            ([true, true, true, false], 3),
-        ];
+        let cases =
+            [([false; 4], 0u8), ([true; 4], 4), ([true, false, false, false], 1), ([true, true, true, false], 3)];
         for (ext, want) in cases {
             for thumb in [false, true] {
                 for deg in [0.0, 90.0, 180.0, 270.0, 33.0] {

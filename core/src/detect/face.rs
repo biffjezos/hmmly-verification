@@ -49,17 +49,12 @@ pub fn observe(det_net: &Plan, mesh_net: &Plan, img: &Rgb, anchors: &[(f32, f32)
     let to_frame = letterbox_to_frame(img.w, img.h, DET_SIDE);
     let input: Vec<f32> = warp(img, &to_frame, DET_SIDE).into_iter().map(detector_norm).collect();
     let outs = net::run(det_net, DET_SIDE, input)?;
-    let faces = boxes::decode(
-        outs.first()?,
-        outs.get(1)?,
-        anchors,
-        DET_SIDE as f32,
-        6,
-        FACE_SCORE_MIN,
-        FACE_NMS_IOU,
-    );
+    let faces = boxes::decode(outs.first()?, outs.get(1)?, anchors, DET_SIDE as f32, 6, FACE_SCORE_MIN, FACE_NMS_IOU);
     let best = faces.first()?;
-    let (e0, e1) = (to_frame.apply(best.kps.first()?.0, best.kps.first()?.1), to_frame.apply(best.kps.get(1)?.0, best.kps.get(1)?.1));
+    let (e0, e1) = (
+        to_frame.apply(best.kps.first()?.0, best.kps.first()?.1),
+        to_frame.apply(best.kps.get(1)?.0, best.kps.get(1)?.1),
+    );
     // Roll: turn the crop so the line between the eyes is horizontal.
     let rot = (e1.1 - e0.1).atan2(e1.0 - e0.0);
     let (p0, p1) = (to_frame.apply(best.x0, best.y0), to_frame.apply(best.x1, best.y1));

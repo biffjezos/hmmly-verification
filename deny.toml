@@ -27,4 +27,4 @@ unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # Exact git sources, pinned by tag in Cargo.toml and by commit in Cargo.lock.
-allow-git = ["https://github.com/biffjezos/hmmly-keys"]
+allow-git = ["https://github.com/biffjezos/hmmly-keys", "https://github.com/biffjezos/hmmly-auth"]

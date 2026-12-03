@@ -179,18 +179,7 @@ pub mod conformance {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{
-        pin::pin,
-        task::{Context, Poll, Waker},
-    };
-
-    /// The in-memory futures never wait, so one poll finishes them: no async runtime is needed.
-    fn block_on<T>(fut: impl Future<Output = T>) -> T {
-        match pin!(fut).poll(&mut Context::from_waker(Waker::noop())) {
-            Poll::Ready(v) => v,
-            Poll::Pending => panic!("the in-memory store must not wait"),
-        }
-    }
+    use crate::testutil::block_on;
 
     #[test]
     fn only_sealed_shaped_bytes_can_be_stored() {

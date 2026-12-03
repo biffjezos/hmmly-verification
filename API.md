@@ -4,8 +4,8 @@
 > no tag exists, so nothing can be pinned. This file describes what the crate offers on `main`.
 
 Consumers pin a git tag, never a branch. The crate has no database, HTTP framework, global state or environment
-reads: the application hands in models, time and storage. Not here yet: attestation payloads (key proof, pass) and
-the session/check logic that ties the parts together; they follow in later releases (see `CHANGELOG.md`).
+reads: the application hands in models, time, keys and storage. Not here yet: the session/check logic that ties the
+parts together; it follows in a later release (see `CHANGELOG.md`).
 
 ## `channel`: sealed frames
 - The browser seals every JPEG frame to the session's public key with the hmmly-keys sealed box (HPKE, P-256; pinned
@@ -40,6 +40,20 @@ the session/check logic that ties the parts together; they follow in later relea
   the module (no scores, landmarks or pixels). Frames are untrusted input: decoded in memory, size-limited from the
   headers first, and never written anywhere. A NaN score fails closed.
 - Detection accuracy on real webcams has not been measured (see CHANGELOG).
+
+## `attest`: key proof and pass
+- `Attester::new(signing_key_pkcs8, public_key)`: the service's own Ed25519 key, handed in by the application (nothing
+  is read from the environment). A token signed by the key must verify with `public_key` under the key id
+  `verification`, otherwise there is no `Attester` (`KEY_PAIR_MISMATCH`, or `BAD_SIGNING_KEY` for an unusable key).
+- `key_proof(session_id, challenge, public_key_b64)`: audience `browser`, lifetime 150 s, claims `challenge` and `pk`.
+  The page checks it against the pinned public key before it seals a frame.
+- `pass(session_id, challenge, headshot_sha256)`: audience `authority`, lifetime 15 minutes, claims `challenge` and
+  `hs` (omitted when absent).
+- Both are hmmly-auth `Attested` tokens (header type `hmmly-attestation+jwt`, `iss` and key id `verification`, `aud`
+  and a random `jti`; `hmmly-auth-core` pinned in `Cargo.toml`). The claim names, audiences and lifetimes are
+  compatibility contracts. **Accepting a pass once is the consumer's job** (`hmmly_auth_core::consume_attestation`
+  with an atomic `UsedTokens` store); this crate does not implement it. Errors are `AttestError` with a stable
+  `code()` only.
 
 ## `store`: the sealed headshot
 - `HeadshotStore` (async trait: `put(account, SealedHeadshot, now_ms)`, `get`, `delete`): one headshot per account.

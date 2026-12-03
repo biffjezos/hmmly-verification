@@ -37,6 +37,10 @@ messages) and the first consumer (bbn, which keeps the binary, HTTP routes, Mong
 - Standards gate: install the gate's pre-push hook (not committed). Before every push send the gate repo, branch, base
   sha, candidate sha and `git diff <base>...HEAD -U2`; push only after its ALLOW for that exact sha, then
   `git config gate.cleared <sha>`. Never `--no-verify`.
+- Pull requests (owner's rule): push only to the dedicated branch `claude/wonderful-clarke-m8vvwu` and open a PR to
+  `main`; the owner merges. Never push to `main`. After a merge, fast-forward the branch to `main` and check that
+  `main`'s tree equals the cleared head's tree. The bot cannot push `.github/workflows`: the owner copies
+  `ci/workflows/ci.yml` there. After any toolchain or `rust-version` change rerun all checks on 1.97.0 and 1.91.0.
 - The code is imported in separate, judgeable steps: scaffold, byte-for-byte move, models, then decoupling commits.
 
 ## Lint ledger (may only shrink)

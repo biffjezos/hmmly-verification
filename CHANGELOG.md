@@ -8,3 +8,14 @@
 - `core/` is now the crate `hmmly-verification-core` (channel, detector, sessions, models) with `hmmly-keys-core` v0.5.0 (git tag) as its only git dependency. Temporary lint relaxations in `core/Cargo.toml` are removed one by one. The attestation, headshot store and service logic are not ported yet.
 - `store`: `HeadshotStore` trait (async, one sealed headshot per account), `SealedHeadshot` (only bytes shaped like a sealed box: 100 B to 256 KiB, version byte 0x01; Debug never prints bytes), `MemoryStore` for tests, and with feature `conformance` the checks `store::conformance::run` every implementation must pass. The MongoDB implementation stays in the application.
 - Pin `hmmly-keys-core` v0.5.1 (commit 0eacf123b554d989d27ee533d3e8d3e724167721), which fixes RUSTSEC-2026-0387 (`crypto-bigint` 0.7.11, `p256` 0.14); `cargo deny` needs no ignore. Seal API and wire format unchanged (the browser-sealed fixture still opens). Minimum Rust version stays 1.91 (tract).
+- `detect::Models` (the four ONNX files) is handed to `Detector::new(&Models)`; `Models::EMBEDDED` is the set compiled into the crate (checksum test and CI step unchanged). `Detector::load()` is gone. **Breaking vs bbn's module.**
+- `Sessions::open` and `Sessions::take` take the caller's `Instant` (`now`); the library no longer reads a clock for sessions, so expiry is tested without sleeping. **Breaking vs bbn's module.**
+- `store::MemoryStore` exists only with feature `testing` (or in the crate's own tests), so a production build cannot contain it.
+
+## To remove in bbn when it adopts this library
+This list is the cross-repo duplication the gate tracks; it ends only when bbn deletes its copies.
+- `services/verification-service/src/{channel,session,detect/*}`, `models/` and `tests/fixtures/js_sealed_frames.json`: replaced by this crate.
+- `store.rs` (`Store` enum, the Mongo half stays as bbn's `HeadshotStore` implementation, to be run through `store::conformance::run`); the headshot shape check in `http.rs` `store_headshot` (now `SealedHeadshot::from_bytes`).
+- `Detector::load()` call in `main.rs` becomes `Detector::new(&Models::EMBEDDED)`; `Sessions::open/take` calls pass `Instant::now()`.
+- Stays in bbn: `main.rs`, `http.rs` routes, `mode.rs`/`VerificationMode`, `attest.rs` wiring (until the attestation step lands here), env handling, the Mongo store.
+

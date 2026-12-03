@@ -67,14 +67,15 @@ pub fn wire_name(c: Challenge) -> &'static str {
 
 impl Sessions {
     /// Open a session for `owner` and return its id. The owner's earlier session (if any) is dropped, key wiped.
+    /// `now` is the caller's clock (a monotonic `Instant`); the library never reads one itself.
     pub fn open(
         &self,
+        now: Instant,
         owner: &str,
         challenge: Challenge,
         private_key: Zeroizing<Vec<u8>>,
     ) -> Result<String, OpenError> {
         let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        let now = Instant::now();
         map.retain(|_, s| now.duration_since(s.opened) < TTL && s.owner != owner);
         if map.len() >= MAX_SESSIONS {
             return Err(OpenError::Full);
@@ -86,14 +87,14 @@ impl Sessions {
 
     /// Take the session out (one attempt only). `None` if it does not exist, has expired, or belongs to someone
     /// else; an expired or foreign session is not consumed by a stranger's guess.
-    pub fn take(&self, id: &str, owner: &str) -> Option<Session> {
+    pub fn take(&self, now: Instant, id: &str, owner: &str) -> Option<Session> {
         let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let s = map.get(id)?;
         if s.owner != owner {
             return None;
         }
         let s = map.remove(id)?;
-        (Instant::now().duration_since(s.opened) < TTL).then_some(s)
+        (now.duration_since(s.opened) < TTL).then_some(s)
     }
 
     pub fn len(&self) -> usize {
@@ -111,46 +112,50 @@ mod tests {
 
     #[test]
     fn a_session_can_be_taken_once_by_its_owner() {
-        let s = Sessions::default();
-        let id = s.open("guest-1", Challenge::Blink, key()).unwrap();
-        assert!(s.take(&id, "someone-else").is_none(), "a stranger must not use or consume it");
-        assert!(s.take(&id, "guest-1").is_some());
-        assert!(s.take(&id, "guest-1").is_none(), "one attempt only");
+        let (s, t0) = (Sessions::default(), Instant::now());
+        let id = s.open(t0, "guest-1", Challenge::Blink, key()).unwrap();
+        assert!(s.take(t0, &id, "someone-else").is_none(), "a stranger must not use or consume it");
+        assert!(s.take(t0, &id, "guest-1").is_some());
+        assert!(s.take(t0, &id, "guest-1").is_none(), "one attempt only");
     }
 
     #[test]
     fn a_new_session_replaces_the_owners_old_one() {
-        let s = Sessions::default();
-        let first = s.open("guest-1", Challenge::Blink, key()).unwrap();
-        let second = s.open("guest-1", Challenge::Blink, key()).unwrap();
+        let (s, t0) = (Sessions::default(), Instant::now());
+        let first = s.open(t0, "guest-1", Challenge::Blink, key()).unwrap();
+        let second = s.open(t0, "guest-1", Challenge::Blink, key()).unwrap();
         assert_ne!(first, second);
-        assert!(s.take(&first, "guest-1").is_none());
-        assert!(s.take(&second, "guest-1").is_some());
+        assert!(s.take(t0, &first, "guest-1").is_none());
+        assert!(s.take(t0, &second, "guest-1").is_some());
         assert_eq!(s.len(), 0);
     }
 
     #[test]
-    fn expired_sessions_are_refused_and_swept() {
-        let s = Sessions::default();
-        let id = s.open("a", Challenge::Blink, key()).unwrap();
-        {
-            let mut map = s.inner.lock().unwrap();
-            map.get_mut(&id).unwrap().opened = Instant::now() - TTL - Duration::from_secs(1);
-        }
-        assert!(s.take(&id, "a").is_none());
-        let _ = s.open("b", Challenge::Blink, key()).unwrap();
-        assert_eq!(s.len(), 1, "the expired one is gone");
+    fn a_session_lives_for_the_ttl_and_not_one_tick_longer() {
+        let (s, t0) = (Sessions::default(), Instant::now());
+        let id = s.open(t0, "a", Challenge::Blink, key()).unwrap();
+        assert!(s.take(t0 + TTL - Duration::from_millis(1), &id, "a").is_some(), "still valid just before the end");
+        let id = s.open(t0, "a", Challenge::Blink, key()).unwrap();
+        assert!(s.take(t0 + TTL, &id, "a").is_none(), "expired at exactly the TTL: fail closed");
+    }
+
+    #[test]
+    fn expired_sessions_are_swept_when_the_next_one_opens() {
+        let (s, t0) = (Sessions::default(), Instant::now());
+        s.open(t0, "a", Challenge::Blink, key()).unwrap();
+        s.open(t0 + TTL + Duration::from_secs(1), "b", Challenge::Blink, key()).unwrap();
+        assert_eq!(s.len(), 1, "the expired one is gone, its key wiped");
     }
 
     #[test]
     fn the_store_is_bounded() {
-        let s = Sessions::default();
+        let (s, t0) = (Sessions::default(), Instant::now());
         for i in 0..MAX_SESSIONS {
-            s.open(&format!("o{i}"), Challenge::Blink, key()).unwrap();
+            s.open(t0, &format!("o{i}"), Challenge::Blink, key()).unwrap();
         }
-        assert_eq!(s.open("one-too-many", Challenge::Blink, key()), Err(OpenError::Full));
+        assert_eq!(s.open(t0, "one-too-many", Challenge::Blink, key()), Err(OpenError::Full));
         // the same owner may still replace its own
-        assert!(s.open("o1", Challenge::Blink, key()).is_ok());
+        assert!(s.open(t0, "o1", Challenge::Blink, key()).is_ok());
     }
 
     #[test]

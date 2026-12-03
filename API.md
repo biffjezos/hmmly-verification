@@ -1,3 +1,56 @@
-# API
+# API (pre-release, `hmmly-verification-core` 0.0.0)
 
-Consumer contract. Empty until the first release; the library is being extracted from bbn `services/verification-service`.
+> **Review status:** written and reviewed only by AI agents; no independent human review. Nothing is released yet:
+> no tag exists, so nothing can be pinned. This file describes what the crate offers on `main`.
+
+Consumers pin a git tag, never a branch. The crate has no database, HTTP framework, global state or environment
+reads: the application hands in models, time and storage. Not here yet: attestation payloads (key proof, pass) and
+the session/check logic that ties the parts together; they follow in later releases (see `CHANGELOG.md`).
+
+## `channel`: sealed frames
+- The browser seals every JPEG frame to the session's public key with the hmmly-keys sealed box (HPKE, P-256; pinned
+  `hmmly-keys-core` tag in `Cargo.toml`).
+- `frame_context(session_id, count, index) -> Vec<u8>` is the sealed-box context, exactly
+  `bbn/verify/frames/v1/{session_id}/{count}/{index}`. The browser must build the same bytes; a fixture sealed by the
+  real browser code is part of the tests (`core/tests/fixtures/js_sealed_frames.json`). The prefix is a compatibility
+  contract and is application-specific today; changing it is a breaking change.
+- `open_frames(private_key_pkcs8, session_id, &[Vec<u8>]) -> Result<Vec<Zeroizing<Vec<u8>>>, ChannelError>` opens all
+  or none. `ChannelError::Shape` (count outside `MIN_FRAMES..=MAX_FRAMES`, an empty frame, a frame over
+  `MAX_SEALED_FRAME`) is decided before any decryption; `ChannelError::Open` covers every other failure (wrong
+  session, count, position, key, or an altered frame) and gives no more detail. Plaintext is wiped when dropped.
+
+## `session`: one attempt, in memory
+- `Sessions::open(now, owner, challenge, private_key) -> Result<id, OpenError::Full>`: at most `MAX_SESSIONS` (5000)
+  open; the owner's earlier session is dropped and its key wiped; ids are 128 random bits as hex.
+- `Sessions::take(now, id, owner) -> Option<Session>`: single use. `None` for an unknown id, another owner (who also
+  does not consume it), or an expired one. Sessions live `TTL` (120 s); at exactly `TTL` they are expired.
+- **`now` is the caller's clock** and must be a monotonic `std::time::Instant` taken in the same process. The library
+  never reads a clock for sessions: a clock that stands still or runs backwards lengthens sessions, and one that
+  never advances means they never expire.
+- `pick_challenge()` uses the operating system's random source; `wire_name(challenge)` gives the name the browser
+  knows (`fingers_4`, `fist_and_palm`, `both_palms`, `blink`).
+
+## `detect`: the check
+- `Detector::embedded()` loads the models shipped in the crate (`Models::EMBEDDED`, pinned by `core/models/SHA256SUMS`,
+  checked by a test and by CI). Build it once at start; it fails if a model does not load, and the application must
+  then not start.
+- `Detector::new(&Models)` takes other model bytes. **Nothing checks them**: using models other than the shipped
+  ones is the application's own trust decision.
+- `Detector::check(&[&[u8]] jpeg_frames, Challenge) -> Verdict { passed, reason }`. Only the coarse `Reason` leaves
+  the module (no scores, landmarks or pixels). Frames are untrusted input: decoded in memory, size-limited from the
+  headers first, and never written anywhere. A NaN score fails closed.
+- Detection accuracy on real webcams has not been measured (see CHANGELOG).
+
+## `store`: the sealed headshot
+- `HeadshotStore` (async trait: `put(account, SealedHeadshot, now_ms)`, `get`, `delete`): one headshot per account.
+  Implement it for your database and run `store::conformance::run(&store)` (feature `conformance`) in your tests.
+- `SealedHeadshot::from_bytes` accepts only bytes shaped like a sealed box (100 B to 256 KiB, first byte `0x01`), so
+  plain image bytes cannot be stored. Only the shape can be checked; the content is ciphertext. `Debug` prints only the
+  byte count. `StoreError` carries no detail.
+- `MemoryStore` exists only with feature `testing` (never enable it in a release build).
+
+## Features
+`conformance` (the store checks), `testing` (`MemoryStore`). Neither is on by default.
+
+## Errors
+Errors are values with no user-facing text; applications map them to messages and never show internals.

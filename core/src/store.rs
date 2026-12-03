@@ -3,10 +3,13 @@
 //! The library never sees a headshot in the clear after the check: the browser seals it to a key derived from the
 //! owner's own account key, so what is stored can only be opened by the owner. Storage is a trait; the application
 //! implements it for its database (with [`conformance::run`] to check the implementation) and the library ships
-//! [`MemoryStore`] for tests. A store only accepts a [`SealedHeadshot`], a value that can be built only from bytes
-//! shaped like a sealed box, so plain image bytes cannot be handed to it by accident.
+//! [`MemoryStore`] for tests (feature `testing`, so a production build does not contain it). A store only accepts a
+//! [`SealedHeadshot`], a value that can be built only from bytes shaped like a sealed box, so plain image bytes
+//! cannot be handed to it by accident.
 
-use std::{collections::HashMap, fmt, future::Future, sync::Mutex};
+#[cfg(any(test, feature = "testing"))]
+use std::{collections::HashMap, sync::Mutex};
+use std::{fmt, future::Future};
 
 /// The most bytes a sealed headshot may have (a JPEG plus 82 bytes of sealed-box overhead).
 pub const MAX_SEALED_HEADSHOT: usize = 256 * 1024;
@@ -87,12 +90,15 @@ pub trait HeadshotStore: Send + Sync {
     fn delete(&self, account: &str) -> impl Future<Output = Result<bool, StoreError>> + Send;
 }
 
-/// In memory, for tests and nothing else: it forgets everything when dropped.
+/// In memory, for tests and nothing else: it forgets everything when dropped. Only built with the `testing`
+/// feature (or in this crate's own tests).
+#[cfg(any(test, feature = "testing"))]
 #[derive(Default)]
 pub struct MemoryStore {
     inner: Mutex<HashMap<String, Headshot>>,
 }
 
+#[cfg(any(test, feature = "testing"))]
 impl MemoryStore {
     /// An empty store.
     #[must_use]
@@ -105,6 +111,7 @@ impl MemoryStore {
     }
 }
 
+#[cfg(any(test, feature = "testing"))]
 impl HeadshotStore for MemoryStore {
     async fn put(&self, account: &str, sealed: SealedHeadshot, now_ms: i64) -> Result<(), StoreError> {
         self.map().insert(account.to_string(), Headshot { sealed, created_ms: now_ms });

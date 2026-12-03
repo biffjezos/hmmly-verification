@@ -38,3 +38,19 @@ messages) and the first consumer (bbn, which keeps the binary, HTTP routes, Mong
   sha, candidate sha and `git diff <base>...HEAD -U2`; push only after its ALLOW for that exact sha, then
   `git config gate.cleared <sha>`. Never `--no-verify`.
 - The code is imported in separate, judgeable steps: scaffold, byte-for-byte move, models, then decoupling commits.
+
+## Lint ledger (may only shrink)
+Workspace lints are `unsafe_code = forbid`, `missing_docs = deny`, clippy pedantic deny. `core/Cargo.toml` relaxes them
+for the code moved unchanged from bbn. A NEW allow (here or as `#[allow]` in code) needs the gate's clearance; it
+counts as a standards regression. Each row is removed in its own commit; remove the row with it.
+
+| Allow in `core/Cargo.toml` | Why | Removed by |
+|---|---|---|
+| `missing_docs = "allow"` | moved code has no docs on ~26 public items | docs commit (4g) |
+| clippy `pedantic = "allow"` | ~100 findings, mostly float/int casts in the detector | one lint group per commit (4g), each with the detector tests green |
+| `absurd_extreme_comparisons` | one comparison in `detect/pose.rs` (fist threshold) | 4g |
+| `needless_borrows_for_generic_args` | `detect/mod.rs` spawn_scoped | 4g |
+| `len_without_is_empty` | `Sessions::len` | 4g (add `is_empty` or make it private) |
+| `if_same_then_else` | test helper in `detect/hand.rs` | 4g |
+| `useless_vec` | test in `detect/hand.rs` | 4g |
+| `neg_cmp_op_on_partial_ord` | PERMANENT: `!(x > t)` is true for NaN, so a NaN score fails closed; `<=` would let NaN pass. Keep a comment at each use. | never |

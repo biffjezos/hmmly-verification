@@ -20,4 +20,4 @@ This list is the cross-repo duplication the gate tracks; it ends only when bbn d
 - Stays in bbn: `main.rs`, `http.rs` routes, `mode.rs`/`VerificationMode`, `attest.rs` wiring (until the attestation step lands here), env handling, the Mongo store.
 - `attest`: `Attester` issues the key proof (audience `browser`, 150 s) and the pass (audience `authority`, 15 min) through `hmmly-auth-core` v0.5.0 (git tag, lock commit dbeb3ef5402e76cc34633bb6eb3e3789caec033c; `deny.toml` allow-git entry added with it). Ports bbn's `AttestationIssuer` with the same issuer, audiences, lifetimes and claims, but takes the keys from the application and fails closed unless the key pair matches. Single use stays with the consumer.
 - To remove in bbn: `auth-adapter/src/attest.rs` `AttestationIssuer` and `verification-service/src/attest.rs` once bbn builds `Attester::new(key, public)` from its env.
-
+- Docs: the claim/constant table of `attest` lives in `API.md`; claims about "no native code" are limited to tract, since `ring` (via hmmly-auth-core) is C/assembly-backed.

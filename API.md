@@ -45,15 +45,24 @@ parts together; it follows in a later release (see `CHANGELOG.md`).
 - `Attester::new(signing_key_pkcs8, public_key)`: the service's own Ed25519 key, handed in by the application (nothing
   is read from the environment). A token signed by the key must verify with `public_key` under the key id
   `verification`, otherwise there is no `Attester` (`KEY_PAIR_MISMATCH`, or `BAD_SIGNING_KEY` for an unusable key).
-- `key_proof(session_id, challenge, public_key_b64)`: audience `browser`, lifetime 150 s, claims `challenge` and `pk`.
-  The page checks it against the pinned public key before it seals a frame.
-- `pass(session_id, challenge, headshot_sha256)`: audience `authority`, lifetime 15 minutes, claims `challenge` and
-  `hs` (omitted when absent).
-- Both are hmmly-auth `Attested` tokens (header type `hmmly-attestation+jwt`, `iss` and key id `verification`, `aud`
-  and a random `jti`; `hmmly-auth-core` pinned in `Cargo.toml`). The claim names, audiences and lifetimes are
-  compatibility contracts. **Accepting a pass once is the consumer's job** (`hmmly_auth_core::consume_attestation`
-  with an atomic `UsedTokens` store); this crate does not implement it. Errors are `AttestError` with a stable
-  `code()` only.
+- `key_proof(session_id, challenge, public_key_b64)` and `pass(session_id, challenge, headshot_sha256)`. The page
+  checks the key proof against the pinned public key before it seals a frame.
+- Both are hmmly-auth `Attested` tokens (header type `hmmly-attestation+jwt`; `hmmly-auth-core` pinned in
+  `Cargo.toml`). **Accepting a pass once is the consumer's job** (`hmmly_auth_core::consume_attestation` with an
+  atomic `UsedTokens` store); this crate does not implement it. Errors are `AttestError` with a stable `code()` only.
+
+The contract (single source; changing any value is a breaking change):
+
+| | key proof | pass |
+|---|---|---|
+| `iss` and key id (`kid`) | `verification` (`ISSUER`) | `verification` |
+| `aud` | `browser` (`AUDIENCE_BROWSER`) | `authority` (`AUDIENCE_AUTHORITY`) |
+| lifetime | 150 s (`KEY_PROOF_TTL`) | 15 minutes (`PASS_TTL`) |
+| `sub` | the session id given by the caller | the session id given by the caller |
+| `jti` | random, from hmmly-auth | random, from hmmly-auth |
+| extension claims | `challenge`, `pk` (the key as sent to the browser, base64) | `challenge`, `hs` (SHA-256 hex of the headshot frame; omitted when absent) |
+
+bbn's `AttestationIssuer` (auth-adapter) issues the same values today; the tests assert them.
 
 ## `store`: the sealed headshot
 - `HeadshotStore` (async trait: `put(account, SealedHeadshot, now_ms)`, `get`, `delete`): one headshot per account.
@@ -62,6 +71,11 @@ parts together; it follows in a later release (see `CHANGELOG.md`).
   plain image bytes cannot be stored. Only the shape can be checked; the content is ciphertext. `Debug` prints only the
   byte count. `StoreError` carries no detail.
 - `MemoryStore` exists only with feature `testing` (never enable it in a release build).
+
+## Dependencies
+`hmmly-keys-core` (sealed box) and `hmmly-auth-core` (attestation tokens) as git dependencies pinned by tag and
+lock commit; `tract-onnx` (pure Rust) and `zune-jpeg` for the detector. The crate is **not** free of native code:
+`ring` (C/assembly-backed) comes in through `hmmly-auth-core`.
 
 ## Features
 `conformance` (the store checks), `testing` (`MemoryStore`). Neither is on by default.

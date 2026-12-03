@@ -33,7 +33,7 @@ messages) and the first consumer (bbn, which keeps the binary, HTTP routes, Mong
 
 ## Working rules
 - `cargo fmt`, `cargo clippy`, `cargo test --workspace`, a plain `cargo build --workspace --locked` and `cargo doc`
-  must pass before every commit; before a release also `cargo deny check` and `cargo +1.85.0 check --workspace --locked`.
+  must pass before every commit; before a release also `cargo deny check` and `cargo +1.91.0 check --workspace --locked`.
 - Standards gate: install the gate's pre-push hook (not committed). Before every push send the gate repo, branch, base
   sha, candidate sha and `git diff <base>...HEAD -U2`; push only after its ALLOW for that exact sha, then
   `git config gate.cleared <sha>`. Never `--no-verify`.

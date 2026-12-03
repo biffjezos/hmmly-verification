@@ -174,10 +174,10 @@ where
             let i = next.fetch_add(1, Ordering::Relaxed);
             let Some(bytes) = frames.get(i) else { break };
             let r = catch_unwind(AssertUnwindSafe(|| f(bytes))).unwrap_or(Err(ImageError::Bad));
-            if let Ok(mut s) = slots.lock() {
-                if let Some(slot) = s.get_mut(i) {
-                    *slot = Some(r);
-                }
+            if let Ok(mut s) = slots.lock()
+                && let Some(slot) = s.get_mut(i)
+            {
+                *slot = Some(r);
             }
         }
     };

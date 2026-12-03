@@ -7,7 +7,7 @@ there (and cannot create tags), so the repository owner copies it and creates ta
     mkdir -p .github/workflows && cp ci/workflows/*.yml .github/workflows/
 
 Status: not enabled yet.
-- `ci.yml`: fmt, plain build, clippy, tests, docs, MSRV (1.85), `cargo deny`.
+- `ci.yml`: fmt, plain build, clippy, tests, docs, MSRV (1.91), `cargo deny`.
 - No release workflow: consumers use a git dependency pinned to a tag (`tag = "vX.Y.Z"`), there is no artifact to attach.
   A consumer rebuilds and checks a tag itself.
 - The detector models (ONNX) are verified against `SHA256SUMS` in CI once they are added (see CHANGELOG).

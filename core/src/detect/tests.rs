@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 fn detector() -> &'static Detector {
     static DET: OnceLock<Detector> = OnceLock::new();
-    DET.get_or_init(|| Detector::new(&Models::EMBEDDED).expect("models load"))
+    DET.get_or_init(|| Detector::embedded().expect("models load"))
 }
 
 fn jpeg_of(w: u16, h: u16, color: ColorType, data: &[u8]) -> Vec<u8> {

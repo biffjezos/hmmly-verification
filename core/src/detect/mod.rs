@@ -90,7 +90,16 @@ impl Models<'static> {
 }
 
 impl Detector {
+    /// The detector with the models shipped in this crate ([`Models::EMBEDDED`]): the default for applications.
+    ///
+    /// # Errors
+    /// A description of the model that could not be loaded.
+    pub fn embedded() -> Result<Self, String> {
+        Self::new(&Models::EMBEDDED)
+    }
+
     /// Parses and optimises the four models. Fails (and the caller must not start) if one does not load.
+    /// Models other than [`Models::EMBEDDED`] are the application's own trust decision: nothing here checks them.
     ///
     /// # Errors
     /// A description of the model that could not be loaded.

@@ -156,6 +156,6 @@ mod tests {
     #[test]
     fn degenerate_landmarks_count_as_no_fingers() {
         assert_eq!(fingers_extended(&[]), 0);
-        assert_eq!(fingers_extended(&vec![(1.0, 1.0); 21]), 0);
+        assert_eq!(fingers_extended(&[(1.0, 1.0); 21]), 0);
     }
 }

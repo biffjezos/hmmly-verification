@@ -171,12 +171,13 @@ mod tests {
     }
 
     #[test]
-    fn a_pass_is_short_lived_and_can_be_accepted_once() {
+    fn single_use_short_lived_pass() {
         let (attester, public) = pair();
         let token = attester.pass("session-2", "fingers_4", Some("ab12")).unwrap();
         let authority = verifier(&public, AUDIENCE_AUTHORITY);
         let a = authority.verify_attestation::<PassExt>(&token).unwrap();
-        assert_eq!(a.exp - a.iat, PASS_TTL.as_secs(), "a pass lives 15 minutes, no longer");
+        assert_eq!(a.exp - a.iat, 900, "a pass lives 15 minutes (the contract in API.md), no longer");
+        assert_eq!(PASS_TTL.as_secs(), 900);
         assert_eq!(a.ext, PassExt { challenge: "fingers_4".into(), hs: Some("ab12".into()) });
 
         let used = Used::default();
@@ -190,7 +191,7 @@ mod tests {
     }
 
     #[test]
-    fn there_is_no_attester_without_a_matching_key_pair() {
+    fn fail_closed_without_a_key() {
         let (pkcs8, _) = generate_ed25519().unwrap();
         let (_, other_public) = generate_ed25519().unwrap();
         assert_eq!(Attester::new(&pkcs8, &other_public).err().map(|e| e.code()), Some("KEY_PAIR_MISMATCH"));

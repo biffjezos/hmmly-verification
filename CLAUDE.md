@@ -1,0 +1,40 @@
+# hmmly-verification
+
+Live-presence check library (Rust): sealed frame channel, pose detector, sessions, attestation payloads.
+Public repository. This session owns ONLY this library; never assume anything about a particular application.
+Sister projects: hmmly-auth and hmmly-keys (read-only for us; requests go to their owners as GitHub issues or
+messages) and the first consumer (bbn, which keeps the binary, HTTP routes, MongoDB store, env handling and
+`VerificationMode`).
+
+## Goals
+- As small as possible: no repeated code, strong abstractions, minimal public surface.
+- Security first. When two designs compete, the one with the smaller attack surface and less data exposure wins.
+- Pure core, narrow trait-based interface: store, clock and models are injected; no globals, no environment reads.
+
+## Rules
+- No dependency on any bbn crate. No database dependency: storage only through traits, with an in-memory impl and
+  conformance tests. No HTTP framework unless hmmly-auth's released API fits (decided with its owner).
+- Single-use pass and attestation consumption live in hmmly-auth (`consume_attestation`); never reimplement them.
+- Fail closed: unknown mode, state or pass means refuse; no key configured means refuse.
+- Footage is never stored or logged; the headshot is only ever stored sealed. Wipe key material and frames on drop.
+- The sealed-frame context (session id, count, position), key-proof contents and attestation claims are compatibility
+  contracts: change only with a minor bump (while < 1.0) and a migration note.
+- Required named tests: headshot only sealed, frames never stored, single-use short-lived pass, key proof before the
+  channel opens, fail closed without a key.
+- `#![forbid(unsafe_code)]`, `#![deny(missing_docs)]`, clippy pedantic clean (`cargo clippy --all-targets -- -D warnings`).
+- No duplicated code, no dead code or speculative features. No user-facing text: errors carry stable codes.
+- The ONNX models are binaries: each has provenance, licence and a SHA-256 in a checksum file verified by CI.
+
+## Contract with consumers
+- `API.md` is the only thing consumers read. Keep it accurate with every change.
+- `CHANGELOG.md` for every release. Semver git tags `vX.Y.Z`. While < 1.0 a breaking change bumps the minor version.
+- Consumers pin a tag, never a branch. Change requests arrive as GitHub issues or agent messages.
+- This repo is public: never put secrets, keys, real emails or user data in code, tests, issues or commits.
+
+## Working rules
+- `cargo fmt`, `cargo clippy`, `cargo test --workspace`, a plain `cargo build --workspace --locked` and `cargo doc`
+  must pass before every commit; before a release also `cargo deny check` and `cargo +1.85.0 check --workspace --locked`.
+- Standards gate: install the gate's pre-push hook (not committed). Before every push send the gate repo, branch, base
+  sha, candidate sha and `git diff <base>...HEAD -U2`; push only after its ALLOW for that exact sha, then
+  `git config gate.cleared <sha>`. Never `--no-verify`.
+- The code is imported in separate, judgeable steps: scaffold, byte-for-byte move, models, then decoupling commits.

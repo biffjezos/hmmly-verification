@@ -1,0 +1,5 @@
+# The exact compiler CI and releases use. The minimum supported Rust version is separate: `rust-version` in Cargo.toml.
+[toolchain]
+channel    = "1.97.0"
+profile    = "minimal"
+components = ["rustfmt", "clippy"]

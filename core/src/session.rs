@@ -17,7 +17,7 @@ use zeroize::Zeroizing;
 use crate::detect::Challenge;
 
 /// How long a session may wait for its frames.
-pub const TTL: Duration = Duration::from_secs(120);
+pub const TTL: Duration = Duration::from_mins(2);
 /// Open sessions at most (each holds one small key): a flood cannot grow memory without bound.
 pub const MAX_SESSIONS: usize = 5_000;
 
@@ -152,8 +152,12 @@ mod tests {
     #[test]
     fn a_session_lives_for_the_ttl_and_not_one_tick_longer() {
         let (s, t0) = (Sessions::default(), Instant::now());
+        assert_eq!(TTL.as_secs(), 120, "two minutes: the contract in API.md");
         let id = s.open(t0, "a", Challenge::Blink, key()).unwrap();
-        assert!(s.take(t0 + TTL - Duration::from_millis(1), &id, "a").is_some(), "still valid just before the end");
+        assert!(
+            s.take(t0 + TTL.checked_sub(Duration::from_millis(1)).unwrap(), &id, "a").is_some(),
+            "still valid just before the end"
+        );
         let id = s.open(t0, "a", Challenge::Blink, key()).unwrap();
         assert!(s.take(t0 + TTL, &id, "a").is_none(), "expired at exactly the TTL: fail closed");
     }

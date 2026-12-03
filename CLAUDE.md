@@ -50,7 +50,6 @@ counts as a standards regression. Each row is removed in its own commit; remove 
 
 | Allow in `core/Cargo.toml` | Why | Removed by |
 |---|---|---|
-| group time: `duration_suboptimal_units`, `unchecked_time_subtraction` | 4 findings | 4g, own commit |
 | group float: `manual_midpoint`, `float_cmp` | 5 findings in the detector | 4g, own commit, detector tests green |
 | group casts: `cast_precision_loss`, `cast_possible_truncation`, `cast_sign_loss`, `cast_possible_wrap` | 23 findings in the detector | 4g, own commit, detector tests green |
 | `missing_errors_doc` | allowed by the workspace too; goes with the switch to `[lints] workspace = true` | last 4g commit |

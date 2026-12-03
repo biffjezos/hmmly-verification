@@ -25,7 +25,7 @@ pub const AUDIENCE_AUTHORITY: &str = "authority";
 /// Longer than a session lives (two minutes), short enough to be useless afterwards.
 pub const KEY_PROOF_TTL: Duration = Duration::from_secs(150);
 /// How long a passed check may be used to register.
-pub const PASS_TTL: Duration = Duration::from_secs(15 * 60);
+pub const PASS_TTL: Duration = Duration::from_mins(15);
 
 /// What the browser is told about the session key. `pk` is the same base64 text the service answered with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,7 +78,7 @@ impl Attester {
             ISSUER,
             "probe",
             "probe",
-            Duration::from_secs(60),
+            Duration::from_mins(1),
             PassExt { challenge: "probe".into(), hs: None },
         )
         .map_err(|_| AttestError("KEY_PAIR_MISMATCH"))?;

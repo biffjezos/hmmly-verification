@@ -108,7 +108,7 @@ mod tests {
         p[3] = (0.3 + 0.6 * t, -0.5);
         p[4] = (0.3 + 0.9 * t, -0.6);
         for (f, &ext) in extended.iter().enumerate() {
-            let x = -0.3 + 0.2 * f as f32 + if f >= 2 { 0.0 } else { 0.0 };
+            let x = -0.3 + 0.2 * f as f32;
             // Middle finger base (index 9) must sit one unit from the wrist.
             let base = if f == 1 { -1.0 } else { -0.95 };
             let i = 5 + 4 * f;

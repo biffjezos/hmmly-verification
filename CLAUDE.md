@@ -51,6 +51,5 @@ counts as a standards regression. Each row is removed in its own commit; remove 
 | Allow in `core/Cargo.toml` | Why | Removed by |
 |---|---|---|
 | clippy `pedantic = "allow"` | ~100 findings, mostly float/int casts in the detector | one lint group per commit (4g), each with the detector tests green |
-| `if_same_then_else` | test helper in `detect/hand.rs` | 4g |
 | `useless_vec` | test in `detect/hand.rs` | 4g |
 | `neg_cmp_op_on_partial_ord` | PERMANENT: `!(x > t)` is true for NaN, so a NaN score fails closed; `<=` would let NaN pass. Keep a comment at each use. | never |

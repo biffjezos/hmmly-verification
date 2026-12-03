@@ -9,7 +9,8 @@ ignore = []
 
 [licenses]
 # Only permissive licenses may enter the tree.
-allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC", "Unicode-3.0"]
+# Zlib: foldhash (tract-data -> string-interner -> hashbrown); permissive, OSI approved.
+allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.9
 
 [licenses.private]

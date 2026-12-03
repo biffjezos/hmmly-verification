@@ -65,13 +65,41 @@ pub struct Detector {
     face_anchors: Vec<(f32, f32)>,
 }
 
+/// The four ONNX files, handed in by the application. [`Models::EMBEDDED`] is the set shipped in this crate
+/// (`models/SHA256SUMS` pins it, CI and a test check it).
+#[derive(Clone, Copy)]
+pub struct Models<'a> {
+    /// MediaPipe palm detector.
+    pub palm_detection: &'a [u8],
+    /// MediaPipe hand landmarks.
+    pub hand_landmarks: &'a [u8],
+    /// MediaPipe BlazeFace short-range face detector.
+    pub face_detector: &'a [u8],
+    /// MediaPipe face landmarks.
+    pub face_landmarks: &'a [u8],
+}
+
+impl Models<'static> {
+    /// The models compiled into this crate: nothing is read from disk or downloaded.
+    pub const EMBEDDED: Self = Self {
+        palm_detection: include_bytes!("../../models/palm_detection.onnx"),
+        hand_landmarks: include_bytes!("../../models/hand_landmarks.onnx"),
+        face_detector: include_bytes!("../../models/face_detector.onnx"),
+        face_landmarks: include_bytes!("../../models/face_landmarks.onnx"),
+    };
+}
+
 impl Detector {
-    pub fn load() -> Result<Self, String> {
+    /// Parses and optimises the four models. Fails (and the caller must not start) if one does not load.
+    ///
+    /// # Errors
+    /// A description of the model that could not be loaded.
+    pub fn new(models: &Models<'_>) -> Result<Self, String> {
         Ok(Self {
-            palm: net::load(include_bytes!("../../models/palm_detection.onnx"), 192)?,
-            hand: net::load(include_bytes!("../../models/hand_landmarks.onnx"), 224)?,
-            face_det: net::load(include_bytes!("../../models/face_detector.onnx"), 128)?,
-            face_mesh: net::load(include_bytes!("../../models/face_landmarks.onnx"), 256)?,
+            palm: net::load(models.palm_detection, 192)?,
+            hand: net::load(models.hand_landmarks, 224)?,
+            face_det: net::load(models.face_detector, 128)?,
+            face_mesh: net::load(models.face_landmarks, 256)?,
             palm_anchors: boxes::palm_anchors(),
             face_anchors: boxes::face_anchors(),
         })

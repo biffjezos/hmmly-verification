@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 fn detector() -> &'static Detector {
     static DET: OnceLock<Detector> = OnceLock::new();
-    DET.get_or_init(|| Detector::load().expect("models load"))
+    DET.get_or_init(|| Detector::new(&Models::EMBEDDED).expect("models load"))
 }
 
 fn jpeg_of(w: u16, h: u16, color: ColorType, data: &[u8]) -> Vec<u8> {
@@ -48,11 +48,12 @@ const ALL: [Challenge; 4] = [Challenge::FourFingers, Challenge::FistAndPalm, Cha
 #[test]
 fn model_files_match_sha256sums() {
     let sums = include_str!("../../models/SHA256SUMS");
+    let m = Models::EMBEDDED;
     let files: [(&str, &[u8]); 4] = [
-        ("palm_detection.onnx", include_bytes!("../../models/palm_detection.onnx")),
-        ("hand_landmarks.onnx", include_bytes!("../../models/hand_landmarks.onnx")),
-        ("face_detector.onnx", include_bytes!("../../models/face_detector.onnx")),
-        ("face_landmarks.onnx", include_bytes!("../../models/face_landmarks.onnx")),
+        ("palm_detection.onnx", m.palm_detection),
+        ("hand_landmarks.onnx", m.hand_landmarks),
+        ("face_detector.onnx", m.face_detector),
+        ("face_landmarks.onnx", m.face_landmarks),
     ];
     for (name, bytes) in files {
         let want = sums
@@ -175,7 +176,7 @@ fn cmyk_jpeg_does_not_panic() {
 #[test]
 fn model_smoke_test_prints_timing() {
     let t = std::time::Instant::now();
-    let d = Detector::load().expect("load");
+    let d = Detector::new(&Models::EMBEDDED).expect("load");
     println!("load: {:?}", t.elapsed());
     let frames: Vec<Vec<u8>> = (0..5).map(|i| gray_rgb(640, 480, 110 + 8 * i)).collect();
     for c in ALL {

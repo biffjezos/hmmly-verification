@@ -14,6 +14,7 @@ pub use crate::detect::{MAX_FRAMES, MIN_FRAMES};
 /// A sealed frame is larger than its JPEG by 82 bytes; a webcam JPEG of this size is already generous.
 pub const MAX_SEALED_FRAME: usize = 256 * 1024;
 
+/// Why a set of sealed frames could not be opened.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ChannelError {
     /// Wrong number of frames, or one is empty or too large.

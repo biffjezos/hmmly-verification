@@ -20,20 +20,25 @@ pub const TTL: Duration = Duration::from_secs(120);
 /// Open sessions at most (each holds one small key): a flood cannot grow memory without bound.
 pub const MAX_SESSIONS: usize = 5_000;
 
+/// One open attempt: whose it is, what was asked and the key its frames are sealed to.
 pub struct Session {
     /// The account or guest the session belongs to (the gateway's `sub`): nobody else may use it.
     pub owner: String,
+    /// What the person was asked to show.
     pub challenge: Challenge,
     /// PKCS#8 of the ephemeral P-256 key the frames are sealed to.
     pub private_key: Zeroizing<Vec<u8>>,
     opened: Instant,
 }
 
+/// Why a session could not be opened.
 #[derive(Debug, PartialEq, Eq)]
 pub enum OpenError {
+    /// `MAX_SESSIONS` are open already.
     Full,
 }
 
+/// The open sessions, in memory.
 #[derive(Default)]
 pub struct Sessions {
     inner: Mutex<HashMap<String, Session>>,
@@ -102,6 +107,7 @@ impl Sessions {
         (now.duration_since(s.opened) < TTL).then_some(s)
     }
 
+    /// How many sessions are open (expired ones count until the next `open` sweeps them).
     pub fn len(&self) -> usize {
         self.inner.lock().unwrap_or_else(|e| e.into_inner()).len()
     }

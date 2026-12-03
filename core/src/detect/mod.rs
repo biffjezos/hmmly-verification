@@ -22,25 +22,41 @@ use thresholds::*;
 // One definition of the frame bounds: the channel and the HTTP layer use the same numbers as the detector.
 pub use thresholds::{MAX_FRAMES, MIN_FRAMES};
 
+/// What the person is asked to show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Challenge {
+    /// One hand with four fingers extended.
     FourFingers,
+    /// A fist and an open palm.
     FistAndPalm,
+    /// Both palms open.
     BothPalms,
+    /// A blink of the eyes.
     Blink,
 }
 
+/// The coarse outcome of a check: the only detail a caller (and so a client) ever gets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
+    /// The challenge was shown.
     Passed,
+    /// Fewer than `MIN_FRAMES` frames.
     TooFewFrames,
+    /// More than `MAX_FRAMES` frames.
     TooManyFrames,
+    /// A frame is not a decodable JPEG.
     BadImage,
+    /// A frame is larger than the decoder accepts.
     ImageTooLarge,
+    /// The frames show no movement (a still picture).
     Static,
+    /// No hand was seen in enough frames.
     NoHand,
+    /// A hand was seen but not in the asked pose.
     WrongPose,
+    /// No face was seen in enough frames.
     NoFace,
+    /// A face was seen but did not blink.
     NoBlink,
 }
 
@@ -66,7 +82,9 @@ impl Reason {
 /// The only thing callers learn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Verdict {
+    /// Whether the challenge was shown.
     pub passed: bool,
+    /// Why (`Reason::Passed` exactly when `passed`).
     pub reason: Reason,
 }
 

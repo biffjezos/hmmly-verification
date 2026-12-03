@@ -32,6 +32,8 @@ who may call, and the headshot rules (a registered account only; store a `Sealed
   session used up), `BUSY` (too many open sessions), `KEYGEN_FAILED`, `SIGNING_FAILED`.
 - `check` runs the detector on the calling thread and a call uses up the session: a server runs it on a blocking
   thread and refuses new attempts when too many run at once **before** calling it. No frame is stored or logged.
+- `check` takes frames already decoded, so the application bounds the request size (body and per-frame base64 length)
+  before decoding; `check` itself allocates nothing for the frame set before `check_shape` has accepted it.
 
 ## `session`: one attempt, in memory
 - `Sessions::open(now, owner, challenge, private_key) -> Result<id, OpenError::Full>`: at most `MAX_SESSIONS` (5000)

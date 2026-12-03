@@ -4,8 +4,7 @@
 > no tag exists, so nothing can be pinned. This file describes what the crate offers on `main`.
 
 Consumers pin a git tag, never a branch. The crate has no database, HTTP framework, global state or environment
-reads: the application hands in models, time, keys and storage. Not here yet: the session/check logic that ties the
-parts together; it follows in a later release (see `CHANGELOG.md`).
+reads: the application hands in models, time, keys and storage.
 
 ## `channel`: sealed frames
 - The browser seals every JPEG frame to the session's public key with the hmmly-keys sealed box (HPKE, P-256; pinned
@@ -18,6 +17,24 @@ parts together; it follows in a later release (see `CHANGELOG.md`).
   or none. `ChannelError::Shape` (count outside `MIN_FRAMES..=MAX_FRAMES`, an empty frame, a frame over
   `MAX_SEALED_FRAME`) is decided before any decryption; `ChannelError::Open` covers every other failure (wrong
   session, count, position, key, or an altered frame) and gives no more detail. Plaintext is wiped when dropped.
+
+## `service`: the whole flow
+`Service::new(pose, attester)` with `pose: impl PoseCheck` (`Detector` implements it; tests use a fake) and an
+`Attester`. Everything else stays with the application: HTTP and JSON, base64 of the frames, the verification mode,
+who may call, and the headshot rules (a registered account only; store a `SealedHeadshot` through `HeadshotStore`).
+- `start(now, owner) -> Result<Started, ServiceError>`: opens a session; `Started` has `session_id`, `challenge`
+  (wire name), `public_key` (base64) and `key_proof` (the token for the browser) and `expires_in`.
+- `check(now, owner, session_id, &[Vec<u8>]) -> Result<Outcome, ServiceError>`: one attempt with the sealed frames in
+  capture order, the last of which is the headshot. `Outcome::Passed { challenge, attestation }` (the pass carries
+  the SHA-256 of the last frame) or `Outcome::Failed(Reason)`; `Reason::code()` gives the stable wire word.
+- Errors (`ServiceError::code()`): `BAD_REQUEST` (bad id or frame set, session **not** used up), `SESSION_GONE`
+  (unknown, expired, used, or another owner's; a stranger does not use it up), `FRAMES_REJECTED` (did not open,
+  session used up), `BUSY` (too many open sessions), `KEYGEN_FAILED`, `SIGNING_FAILED`.
+- `check` runs the detector on the calling thread and a call uses up the session: a server runs it on a blocking
+  thread and refuses new attempts when too many run at once **before** calling it. No frame is stored or logged.
+- `Started` and `Outcome` print `[redacted]` for the session id and the tokens in `Debug`: the pass is a bearer token.
+- `check` takes frames already decoded, so the application bounds the request size (body and per-frame base64 length)
+  before decoding; `check` itself allocates nothing for the frame set before `check_shape` has accepted it.
 
 ## `session`: one attempt, in memory
 - `Sessions::open(now, owner, challenge, private_key) -> Result<id, OpenError::Full>`: at most `MAX_SESSIONS` (5000)

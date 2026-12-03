@@ -44,6 +44,25 @@ pub enum Reason {
     NoBlink,
 }
 
+impl Reason {
+    /// The stable wire code of the reason (a compatibility contract).
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Passed => "passed",
+            Self::TooFewFrames => "too_few_frames",
+            Self::TooManyFrames => "too_many_frames",
+            Self::BadImage => "bad_image",
+            Self::ImageTooLarge => "image_too_large",
+            Self::Static => "static",
+            Self::NoHand => "no_hand",
+            Self::WrongPose => "wrong_pose",
+            Self::NoFace => "no_face",
+            Self::NoBlink => "no_blink",
+        }
+    }
+}
+
 /// The only thing callers learn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Verdict {

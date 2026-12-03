@@ -44,7 +44,8 @@ fn is_open(h: &HandObs) -> bool {
 }
 
 fn is_fist(h: &HandObs) -> bool {
-    h.extended <= FIST_MAX_EXTENDED
+    // `extended` is unsigned and FIST_MAX_EXTENDED is 0, so "at most" is "exactly".
+    h.extended == FIST_MAX_EXTENDED
 }
 
 fn frame_matches(challenge: Challenge, hands: &[HandObs]) -> bool {

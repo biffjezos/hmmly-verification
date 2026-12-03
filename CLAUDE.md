@@ -51,7 +51,6 @@ counts as a standards regression. Each row is removed in its own commit; remove 
 | Allow in `core/Cargo.toml` | Why | Removed by |
 |---|---|---|
 | clippy `pedantic = "allow"` | ~100 findings, mostly float/int casts in the detector | one lint group per commit (4g), each with the detector tests green |
-| `absurd_extreme_comparisons` | one comparison in `detect/pose.rs` (fist threshold) | 4g |
 | `needless_borrows_for_generic_args` | `detect/mod.rs` spawn_scoped | 4g |
 | `len_without_is_empty` | `Sessions::len` | 4g (add `is_empty` or make it private) |
 | `if_same_then_else` | test helper in `detect/hand.rs` | 4g |

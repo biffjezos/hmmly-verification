@@ -47,9 +47,6 @@ missing_docs = "deny"
 # removed in its own commit (with its code fixes), then `[lints] workspace = true` replaces this table.
 pedantic = { level = "deny", priority = -1 }
 # group docs
-# group float (detector)
-manual_midpoint = "allow"
-float_cmp = "allow"
 # group casts (detector)
 cast_precision_loss = "allow"
 cast_possible_truncation = "allow"

@@ -54,7 +54,7 @@ fn hand_crop(kps: &[(f32, f32)]) -> Option<Affine> {
         hi = (hi.0.max(l.0), hi.1.max(l.1));
     }
     let (w, h) = (hi.0 - lo.0, hi.1 - lo.1);
-    let lc = ((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0 - PALM_SHIFT_UP * h);
+    let lc = (f32::midpoint(lo.0, hi.0), f32::midpoint(lo.1, hi.1) - PALM_SHIFT_UP * h);
     let side = PALM_ENLARGE * w.max(h);
     if !(side > 1.0) || !side.is_finite() {
         return None;

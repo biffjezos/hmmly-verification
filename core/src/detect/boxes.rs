@@ -124,7 +124,7 @@ mod tests {
     fn nms_keeps_best_of_overlapping_and_both_disjoint() {
         let kept = nms(vec![det(0.0, 0.0, 10.0, 10.0, 0.6), det(1.0, 1.0, 11.0, 11.0, 0.9)], 0.3);
         assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].score, 0.9);
+        assert_eq!(kept[0].score.to_bits(), 0.9_f32.to_bits(), "the score is kept exactly as given");
         let kept = nms(vec![det(0.0, 0.0, 10.0, 10.0, 0.6), det(50.0, 50.0, 60.0, 60.0, 0.9)], 0.3);
         assert_eq!(kept.len(), 2);
     }

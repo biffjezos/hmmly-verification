@@ -40,7 +40,7 @@ fn eye_ratio(pts: &[(f32, f32)], idx: [usize; 6]) -> Option<f32> {
 
 /// Eye aspect ratio averaged over both eyes. Only distances are used, so scale and roll do not matter.
 pub fn ear(pts: &[(f32, f32)]) -> Option<f32> {
-    let v = (eye_ratio(pts, RIGHT_EYE)? + eye_ratio(pts, LEFT_EYE)?) / 2.0;
+    let v = f32::midpoint(eye_ratio(pts, RIGHT_EYE)?, eye_ratio(pts, LEFT_EYE)?);
     v.is_finite().then_some(v)
 }
 
@@ -62,7 +62,7 @@ pub fn observe(det_net: &Plan, mesh_net: &Plan, img: &Rgb, anchors: &[(f32, f32)
     if !(side > 1.0) || !side.is_finite() || !rot.is_finite() {
         return None;
     }
-    let crop = Affine::crop(((p0.0 + p1.0) / 2.0, (p0.1 + p1.1) / 2.0), side, rot, MESH_SIDE);
+    let crop = Affine::crop((f32::midpoint(p0.0, p1.0), f32::midpoint(p0.1, p1.1)), side, rot, MESH_SIDE);
     let input: Vec<f32> = warp(img, &crop, MESH_SIDE).into_iter().map(mesh_norm).collect();
     let outs = net::run(mesh_net, MESH_SIDE, &input)?;
     if !(outs.get(1)?.first().copied()? > FACE_PRESENCE_LOGIT_MIN) {

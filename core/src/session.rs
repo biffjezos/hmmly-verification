@@ -32,6 +32,21 @@ pub struct Session {
     opened: Instant,
 }
 
+impl Session {
+    /// Younger than `TTL` at `now`. A `now` earlier than the opening (a clock that ran backwards) is NOT live: fail
+    /// closed. Used by `take`, for the owner's own attempt.
+    fn is_live(&self, now: Instant) -> bool {
+        now.checked_duration_since(self.opened).is_some_and(|age| age < TTL)
+    }
+
+    /// Provably older than `TTL` at `now`. A session dated after `now` is NOT expired: callers read their clock before
+    /// taking the lock, so another request's later `now` may already have opened it, and the sweep must not drop
+    /// another owner's session on this caller's older clock reading.
+    fn is_expired(&self, now: Instant) -> bool {
+        now.checked_duration_since(self.opened).is_some_and(|age| age >= TTL)
+    }
+}
+
 /// Why a session could not be opened.
 #[derive(Debug, PartialEq, Eq)]
 pub enum OpenError {
@@ -92,7 +107,7 @@ impl Sessions {
         private_key: Zeroizing<Vec<u8>>,
     ) -> Result<String, OpenError> {
         let mut map = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        map.retain(|_, s| now.duration_since(s.opened) < TTL && s.owner != owner);
+        map.retain(|_, s| !s.is_expired(now) && s.owner != owner);
         if map.len() >= MAX_SESSIONS {
             return Err(OpenError::Full);
         }
@@ -110,7 +125,7 @@ impl Sessions {
             return None;
         }
         let s = map.remove(id)?;
-        (now.duration_since(s.opened) < TTL).then_some(s)
+        s.is_live(now).then_some(s)
     }
 
     /// How many sessions are open (expired ones count until the next `open` sweeps them). Tests only: the
@@ -160,6 +175,32 @@ mod tests {
         );
         let id = s.open(t0, "a", Challenge::Blink, key()).unwrap();
         assert!(s.take(t0 + TTL, &id, "a").is_none(), "expired at exactly the TTL: fail closed");
+    }
+
+    #[test]
+    fn a_clock_that_runs_backwards_expires_sessions_instead_of_keeping_them() {
+        let (s, t0) = (Sessions::default(), Instant::now());
+        let later = t0 + Duration::from_secs(10);
+        // `take` with a `now` before the opening: not live. The owner's call consumes (removes) it, as for any
+        // expired session; a stranger's call does not.
+        let id = s.open(later, "a", Challenge::Blink, key()).unwrap();
+        assert!(s.take(t0, &id, "stranger").is_none());
+        assert_eq!(s.len(), 1, "a stranger does not consume it");
+        assert!(s.take(t0, &id, "a").is_none(), "earlier than the opening is expired: fail closed");
+        assert_eq!(s.len(), 0, "the owner's attempt consumed it");
+        // the same moment as the opening is live (the TTL boundary itself is covered by the ttl test)
+        let id = s.open(later, "a", Challenge::Blink, key()).unwrap();
+        assert!(s.take(later, &id, "a").is_some(), "age zero is live");
+        // the sweep in `open` never drops a session on an OLDER clock reading (another request may have opened it
+        // with a later `now` while this one was waiting for the lock); it still drops a provably expired one
+        s.open(later, "b", Challenge::Blink, key()).unwrap();
+        s.open(later, "c", Challenge::Blink, key()).unwrap();
+        s.open(t0, "d", Challenge::Blink, key()).unwrap();
+        assert_eq!(s.len(), 3, "b and c are kept: they are not expired at `d`'s older now");
+        let id_b = s.open(later, "b", Challenge::Blink, key()).unwrap();
+        s.open(later + TTL, "e", Challenge::Blink, key()).unwrap();
+        assert_eq!(s.len(), 1, "everything opened at `later` is expired by `later + TTL`: swept; only e is left");
+        assert!(s.take(later + TTL, &id_b, "b").is_none());
     }
 
     #[test]

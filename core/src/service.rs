@@ -9,7 +9,10 @@
 //! Nothing here stores or logs a frame. The headshot's digest goes into the pass; the headshot itself stays in the
 //! application's sealed store ([`crate::store`]).
 
-use std::time::{Duration, Instant};
+use std::{
+    fmt,
+    time::{Duration, Instant},
+};
 
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use hmmly_keys_core::seal;
@@ -49,7 +52,7 @@ impl ServiceError {
 }
 
 /// What the browser needs to start.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Started {
     /// The session id (128 random bits, hex).
     pub session_id: String,
@@ -64,7 +67,7 @@ pub struct Started {
 }
 
 /// The result of one attempt.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Outcome {
     /// The challenge failed; only the coarse reason is returned.
     Failed(Reason),
@@ -75,6 +78,31 @@ pub enum Outcome {
         /// The pass (an attestation token for the authority), carrying the digest of the last frame.
         attestation: String,
     },
+}
+
+// The session id and the tokens are credentials (the pass is a bearer token): `{:?}` in a log line or a panic message
+// must not write them out, so only the public facts are printed.
+impl fmt::Debug for Started {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Started")
+            .field("session_id", &"[redacted]")
+            .field("challenge", &self.challenge)
+            .field("public_key", &self.public_key)
+            .field("key_proof", &"[redacted]")
+            .field("expires_in", &self.expires_in)
+            .finish()
+    }
+}
+
+impl fmt::Debug for Outcome {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Failed(reason) => f.debug_tuple("Failed").field(reason).finish(),
+            Self::Passed { challenge, .. } => {
+                f.debug_struct("Passed").field("challenge", challenge).field("attestation", &"[redacted]").finish()
+            }
+        }
+    }
 }
 
 /// Sessions, the pose check and the attester.
@@ -291,5 +319,31 @@ mod tests {
             s.sessions.open(late, &format!("o{i}"), Challenge::Blink, key).unwrap();
         }
         assert_eq!(s.start(late, "one-too-many").unwrap_err().code(), "BUSY");
+    }
+
+    #[test]
+    fn debug_output_never_contains_a_token_or_the_session_id() {
+        let (s, _) = service(PASS);
+        let t0 = Instant::now();
+        let started = s.start(t0, "g").unwrap();
+        let Outcome::Passed { challenge, attestation } =
+            s.check(t0, "g", &started.session_id, &browser_frames(&started, 5)).unwrap()
+        else {
+            panic!("expected a pass")
+        };
+        let passed = Outcome::Passed { challenge, attestation: attestation.clone() };
+        let text = format!("{passed:?}");
+        assert_eq!(text, format!("Passed {{ challenge: {challenge:?}, attestation: \"[redacted]\" }}"));
+        assert!(!text.contains(&attestation));
+        let text = format!("{started:?}");
+        assert_eq!(
+            text,
+            format!(
+                "Started {{ session_id: \"[redacted]\", challenge: {:?}, public_key: {:?}, key_proof: \"[redacted]\", expires_in: 120s }}",
+                started.challenge, started.public_key
+            )
+        );
+        assert!(!text.contains(&started.key_proof) && !text.contains(&started.session_id));
+        assert_eq!(format!("{:?}", Outcome::Failed(Reason::NoHand)), "Failed(NoHand)");
     }
 }

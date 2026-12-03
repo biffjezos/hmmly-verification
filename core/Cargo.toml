@@ -18,6 +18,10 @@ zeroize         = "1"
 rand            = "0.8"
 tracing         = "0.1"
 
+[features]
+# `store::conformance`: the checks every `HeadshotStore` implementation must pass (for the application's own tests).
+conformance = []
+
 [dev-dependencies]
 sha2         = "0.10"
 base64       = "0.22"

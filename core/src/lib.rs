@@ -5,3 +5,4 @@
 pub mod channel;
 pub mod detect;
 pub mod session;
+pub mod store;

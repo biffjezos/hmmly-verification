@@ -10,6 +10,11 @@ fn detector() -> &'static Detector {
     DET.get_or_init(|| Detector::embedded().expect("models load"))
 }
 
+/// The low byte of `v` (what `v as u8` kept), for test patterns that wrap on purpose.
+fn low(v: usize) -> u8 {
+    v.to_le_bytes()[0]
+}
+
 fn jpeg_of(w: u16, h: u16, color: ColorType, data: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     Encoder::new(&mut out, 85).encode(data, w, h, color).expect("encode");
@@ -141,12 +146,12 @@ fn identical_frames_are_static() {
 fn blank_gray_noise_and_gradient_do_not_pass_and_do_not_panic() {
     let sets: Vec<Vec<Vec<u8>>> = vec![
         (0..6).map(|i| gray_rgb(640, 480, 90 + 12 * i)).collect(),
-        (0..6).map(|i| noise(320, 240, i as u32)).collect(),
-        (0..6).map(|i| rgb_jpeg(256, 192, |x, y| [(x + i * 9) as u8, y as u8, (x + y) as u8])).collect(),
+        (0..6u8).map(|i| noise(320, 240, u32::from(i))).collect(),
+        (0..6).map(|i| rgb_jpeg(256, 192, |x, y| [low(x + i * 9), low(y), low(x + y)])).collect(),
         // Grayscale JPEGs (one component) with varying content.
         (0..6)
             .map(|i| {
-                let d: Vec<u8> = (0..128 * 96).map(|p| ((p + i * 977) % 251) as u8).collect();
+                let d: Vec<u8> = (0..128 * 96).map(|p| low((p + i * 977) % 251)).collect();
                 jpeg_of(128, 96, ColorType::Luma, &d)
             })
             .collect(),
@@ -166,7 +171,7 @@ fn blank_gray_noise_and_gradient_do_not_pass_and_do_not_panic() {
 
 #[test]
 fn cmyk_jpeg_does_not_panic() {
-    let d: Vec<u8> = (0..64 * 64 * 4).map(|p| (p % 253) as u8).collect();
+    let d: Vec<u8> = (0..64 * 64 * 4).map(|p| low(p % 253)).collect();
     let f = jpeg_of(64, 64, ColorType::Cmyk, &d);
     let frames = vec![f; 5];
     let v = detector().check(&refs(&frames), Challenge::Blink);

@@ -33,7 +33,7 @@ pub fn fingers_extended(lm: &[(f32, f32)]) -> u8 {
 }
 
 /// Crop transform for one palm: turns the hand so wrist -> middle-finger base points up, shifts
-/// toward the fingers and enlarges (constants from the OpenCV Zoo reference). Maps crop pixels
+/// toward the fingers and enlarges (constants from the `OpenCV` Zoo reference). Maps crop pixels
 /// to frame pixels.
 fn hand_crop(kps: &[(f32, f32)]) -> Option<Affine> {
     let wrist = *kps.first()?;

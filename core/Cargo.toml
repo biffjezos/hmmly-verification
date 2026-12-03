@@ -47,9 +47,6 @@ missing_docs = "deny"
 # removed in its own commit (with its code fixes), then `[lints] workspace = true` replaces this table.
 pedantic = { level = "deny", priority = -1 }
 # group docs
-doc_markdown = "allow"
-must_use_candidate = "allow"
-missing_panics_doc = "allow"
 # group style
 redundant_closure_for_method_calls = "allow"
 wildcard_imports = "allow"

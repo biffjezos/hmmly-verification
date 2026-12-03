@@ -57,6 +57,7 @@ fn random_id() -> String {
 }
 
 /// A random challenge, from the operating system's random source (not from anything the client sends).
+#[must_use]
 pub fn pick_challenge() -> Challenge {
     const ALL: [Challenge; 4] =
         [Challenge::FourFingers, Challenge::FistAndPalm, Challenge::BothPalms, Challenge::Blink];
@@ -66,6 +67,7 @@ pub fn pick_challenge() -> Challenge {
 }
 
 /// The name the browser knows a challenge by.
+#[must_use]
 pub fn wire_name(c: Challenge) -> &'static str {
     match c {
         Challenge::FourFingers => "fingers_4",

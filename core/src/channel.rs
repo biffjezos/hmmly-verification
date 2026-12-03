@@ -24,6 +24,7 @@ pub enum ChannelError {
 }
 
 /// The sealed-box context of frame `index` of `count` in `session_id`. The browser builds the same string.
+#[must_use]
 pub fn frame_context(session_id: &str, count: usize, index: usize) -> Vec<u8> {
     format!("bbn/verify/frames/v1/{session_id}/{count}/{index}").into_bytes()
 }

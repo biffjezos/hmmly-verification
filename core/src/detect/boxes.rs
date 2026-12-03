@@ -1,5 +1,5 @@
 //! Anchors, box decoding and non-maximum suppression shared by the palm and face detectors
-//! (both are SSD-style MediaPipe nets with anchor width = height = 1).
+//! (both are SSD-style `MediaPipe` nets with anchor width = height = 1).
 
 /// One detection in the detector's input pixel space.
 #[derive(Clone, Debug)]
@@ -64,7 +64,7 @@ pub fn nms(mut dets: Vec<Det>, thr: f32) -> Vec<Det> {
     kept
 }
 
-/// Decodes raw detector outputs. `raw` is [N, 4 + 2*n_kp] row-major, `logits` is [N].
+/// Decodes raw detector outputs. `raw` is [N, 4 + 2*`n_kp`] row-major, `logits` is [N].
 /// Result is in input pixels (`input` = 192 or 128). Rows are skipped if the slices are short.
 pub fn decode(
     raw: &[f32],

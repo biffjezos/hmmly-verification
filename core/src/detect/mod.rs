@@ -106,13 +106,13 @@ pub struct Detector {
 /// (`models/SHA256SUMS` pins it, CI and a test check it).
 #[derive(Clone, Copy)]
 pub struct Models<'a> {
-    /// MediaPipe palm detector.
+    /// `MediaPipe` palm detector.
     pub palm_detection: &'a [u8],
-    /// MediaPipe hand landmarks.
+    /// `MediaPipe` hand landmarks.
     pub hand_landmarks: &'a [u8],
-    /// MediaPipe BlazeFace short-range face detector.
+    /// `MediaPipe` `BlazeFace` short-range face detector.
     pub face_detector: &'a [u8],
-    /// MediaPipe face landmarks.
+    /// `MediaPipe` face landmarks.
     pub face_landmarks: &'a [u8],
 }
 

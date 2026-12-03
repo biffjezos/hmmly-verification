@@ -43,7 +43,35 @@ unsafe_code  = "forbid"
 missing_docs = "deny"
 
 [lints.clippy]
-pedantic = { level = "allow", priority = -1 }
+# Pedantic is on; only the lints that still fire in the moved code are allowed, by name, in groups. Every group is
+# removed in its own commit (with its code fixes), then `[lints] workspace = true` replaces this table.
+pedantic = { level = "deny", priority = -1 }
+# group docs
+doc_markdown = "allow"
+must_use_candidate = "allow"
+missing_panics_doc = "allow"
+# group style
+redundant_closure_for_method_calls = "allow"
+wildcard_imports = "allow"
+explicit_iter_loop = "allow"
+map_unwrap_or = "allow"
+needless_pass_by_value = "allow"
+similar_names = "allow"
+format_collect = "allow"
+format_push_string = "allow"
+# group time
+duration_suboptimal_units = "allow"
+unchecked_time_subtraction = "allow"
+# group float (detector)
+manual_midpoint = "allow"
+float_cmp = "allow"
+# group casts (detector)
+cast_precision_loss = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_possible_wrap = "allow"
+# The workspace allows this one on purpose (its `# Errors` sections are written where they help).
+missing_errors_doc = "allow"
 # Intentional: `!(x > t)` is true for NaN, so a NaN score fails closed. Rewriting it with `<=` would let NaN pass.
 neg_cmp_op_on_partial_ord = "allow"
 # Moved code, to be cleaned up one lint per commit (each is a plain default-clippy finding, no behaviour change).

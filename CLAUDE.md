@@ -50,5 +50,10 @@ counts as a standards regression. Each row is removed in its own commit; remove 
 
 | Allow in `core/Cargo.toml` | Why | Removed by |
 |---|---|---|
-| clippy `pedantic = "allow"` | ~100 findings, mostly float/int casts in the detector | one lint group per commit (4g), each with the detector tests green |
+| group docs: `doc_markdown`, `must_use_candidate`, `missing_panics_doc` | 8 findings, docs and attributes | 4g, own commit |
+| group style: `redundant_closure_for_method_calls`, `wildcard_imports`, `explicit_iter_loop`, `map_unwrap_or`, `needless_pass_by_value`, `similar_names`, `format_collect`, `format_push_string` | ~19 findings, no behaviour | 4g, own commit |
+| group time: `duration_suboptimal_units`, `unchecked_time_subtraction` | 4 findings | 4g, own commit |
+| group float: `manual_midpoint`, `float_cmp` | 5 findings in the detector | 4g, own commit, detector tests green |
+| group casts: `cast_precision_loss`, `cast_possible_truncation`, `cast_sign_loss`, `cast_possible_wrap` | 23 findings in the detector | 4g, own commit, detector tests green |
+| `missing_errors_doc` | allowed by the workspace too; goes with the switch to `[lints] workspace = true` | last 4g commit |
 | `neg_cmp_op_on_partial_ord` | PERMANENT: `!(x > t)` is true for NaN, so a NaN score fails closed; `<=` would let NaN pass. Keep a comment at each use. | never |

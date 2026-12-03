@@ -1,0 +1,158 @@
+//! Verification sessions: in RAM only, short-lived, one attempt each.
+//!
+//! A session holds the ephemeral private key the browser's frames are sealed to. It is removed on the first
+//! attempt (pass or fail), after two minutes, or when its owner opens another session; whenever it goes, the key
+//! is wiped (`Zeroizing`). Nothing here is ever written anywhere.
+
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+use rand::{rngs::OsRng, RngCore};
+use zeroize::Zeroizing;
+
+use crate::detect::Challenge;
+
+/// How long a session may wait for its frames.
+pub const TTL: Duration = Duration::from_secs(120);
+/// Open sessions at most (each holds one small key): a flood cannot grow memory without bound.
+pub const MAX_SESSIONS: usize = 5_000;
+
+pub struct Session {
+    /// The account or guest the session belongs to (the gateway's `sub`): nobody else may use it.
+    pub owner: String,
+    pub challenge: Challenge,
+    /// PKCS#8 of the ephemeral P-256 key the frames are sealed to.
+    pub private_key: Zeroizing<Vec<u8>>,
+    opened: Instant,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum OpenError {
+    Full,
+}
+
+#[derive(Default)]
+pub struct Sessions {
+    inner: Mutex<HashMap<String, Session>>,
+}
+
+/// 128 random bits as hex.
+fn random_id() -> String {
+    let mut b = [0u8; 16];
+    OsRng.fill_bytes(&mut b);
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// A random challenge, from the operating system's random source (not from anything the client sends).
+pub fn pick_challenge() -> Challenge {
+    const ALL: [Challenge; 4] = [Challenge::FourFingers, Challenge::FistAndPalm, Challenge::BothPalms, Challenge::Blink];
+    let mut b = [0u8; 1];
+    OsRng.fill_bytes(&mut b);
+    ALL[usize::from(b[0]) % ALL.len()]
+}
+
+/// The name the browser knows a challenge by.
+pub fn wire_name(c: Challenge) -> &'static str {
+    match c {
+        Challenge::FourFingers => "fingers_4",
+        Challenge::FistAndPalm => "fist_and_palm",
+        Challenge::BothPalms => "both_palms",
+        Challenge::Blink => "blink",
+    }
+}
+
+impl Sessions {
+    /// Open a session for `owner` and return its id. The owner's earlier session (if any) is dropped, key wiped.
+    pub fn open(&self, owner: &str, challenge: Challenge, private_key: Zeroizing<Vec<u8>>) -> Result<String, OpenError> {
+        let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        map.retain(|_, s| now.duration_since(s.opened) < TTL && s.owner != owner);
+        if map.len() >= MAX_SESSIONS {
+            return Err(OpenError::Full);
+        }
+        let id = random_id();
+        map.insert(id.clone(), Session { owner: owner.to_string(), challenge, private_key, opened: now });
+        Ok(id)
+    }
+
+    /// Take the session out (one attempt only). `None` if it does not exist, has expired, or belongs to someone
+    /// else; an expired or foreign session is not consumed by a stranger's guess.
+    pub fn take(&self, id: &str, owner: &str) -> Option<Session> {
+        let mut map = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let s = map.get(id)?;
+        if s.owner != owner {
+            return None;
+        }
+        let s = map.remove(id)?;
+        (Instant::now().duration_since(s.opened) < TTL).then_some(s)
+    }
+
+    pub fn len(&self) -> usize {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key() -> Zeroizing<Vec<u8>> {
+        Zeroizing::new(vec![7u8; 8])
+    }
+
+    #[test]
+    fn a_session_can_be_taken_once_by_its_owner() {
+        let s = Sessions::default();
+        let id = s.open("guest-1", Challenge::Blink, key()).unwrap();
+        assert!(s.take(&id, "someone-else").is_none(), "a stranger must not use or consume it");
+        assert!(s.take(&id, "guest-1").is_some());
+        assert!(s.take(&id, "guest-1").is_none(), "one attempt only");
+    }
+
+    #[test]
+    fn a_new_session_replaces_the_owners_old_one() {
+        let s = Sessions::default();
+        let first = s.open("guest-1", Challenge::Blink, key()).unwrap();
+        let second = s.open("guest-1", Challenge::Blink, key()).unwrap();
+        assert_ne!(first, second);
+        assert!(s.take(&first, "guest-1").is_none());
+        assert!(s.take(&second, "guest-1").is_some());
+        assert_eq!(s.len(), 0);
+    }
+
+    #[test]
+    fn expired_sessions_are_refused_and_swept() {
+        let s = Sessions::default();
+        let id = s.open("a", Challenge::Blink, key()).unwrap();
+        {
+            let mut map = s.inner.lock().unwrap();
+            map.get_mut(&id).unwrap().opened = Instant::now() - TTL - Duration::from_secs(1);
+        }
+        assert!(s.take(&id, "a").is_none());
+        let _ = s.open("b", Challenge::Blink, key()).unwrap();
+        assert_eq!(s.len(), 1, "the expired one is gone");
+    }
+
+    #[test]
+    fn the_store_is_bounded() {
+        let s = Sessions::default();
+        for i in 0..MAX_SESSIONS {
+            s.open(&format!("o{i}"), Challenge::Blink, key()).unwrap();
+        }
+        assert_eq!(s.open("one-too-many", Challenge::Blink, key()), Err(OpenError::Full));
+        // the same owner may still replace its own
+        assert!(s.open("o1", Challenge::Blink, key()).is_ok());
+    }
+
+    #[test]
+    fn ids_are_long_and_random_and_challenges_vary() {
+        let a = random_id();
+        assert_eq!(a.len(), 32);
+        assert_ne!(a, random_id());
+        let seen: std::collections::HashSet<_> = (0..200).map(|_| wire_name(pick_challenge())).collect();
+        assert_eq!(seen.len(), 4);
+    }
+}

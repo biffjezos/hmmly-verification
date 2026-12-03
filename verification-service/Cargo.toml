@@ -1,0 +1,32 @@
+[package]
+name    = "verification-service"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bbn-auth           = { path = "../auth-adapter" }
+axum               = { workspace = true }
+tokio              = { workspace = true }
+serde              = { workspace = true }
+serde_json         = { workspace = true }
+# Only for the sealed headshot (ciphertext): its own connection string, so it can move to a better protected database.
+mongodb            = { workspace = true }
+futures-util       = { workspace = true }
+tracing            = { workspace = true }
+tracing-subscriber = { workspace = true }
+# Pure-Rust ONNX runtime for the pose models (no native libraries, nothing downloaded at build or run time).
+tract-onnx         = "0.23"
+# JPEG decoding only; frames live in memory and are never written anywhere.
+zune-jpeg          = "0.4"
+# Sealed box (HPKE, P-256) from the owner's key library; pin the TAG, never a branch.
+base64             = { workspace = true }
+sha2               = { workspace = true }
+rand               = { workspace = true }
+# Wipes the private key and the decrypted frames when they are dropped.
+zeroize            = "1"
+hmmly-keys-core    = { git = "https://github.com/biffjezos/hmmly-keys", tag = "v0.4.1" }
+
+[dev-dependencies]
+sha2         = { workspace = true }
+# Builds synthetic JPEGs for the tests only.
+jpeg-encoder = "0.6"

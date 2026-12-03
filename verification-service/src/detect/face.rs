@@ -1,0 +1,81 @@
+//! Face detection, face mesh and the eye aspect ratio used for the blink challenge.
+
+use super::boxes;
+use super::image::{Affine, Rgb, letterbox_to_frame, warp};
+use super::net::{self, Plan};
+use super::thresholds::*;
+
+const DET_SIDE: usize = 128;
+const MESH_SIDE: usize = 256;
+/// Mesh landmark indices per eye, in the order p1..p6 of the EAR formula (p1/p4 are the
+/// corners, p2/p3 the upper lid, p6/p5 the matching lower lid).
+const RIGHT_EYE: [usize; 6] = [33, 160, 158, 133, 153, 144];
+const LEFT_EYE: [usize; 6] = [362, 385, 387, 263, 373, 380];
+
+/// Scales a 0..1 pixel to the range the face detector was trained on (-1..1).
+fn detector_norm(v: f32) -> f32 {
+    v * 2.0 - 1.0
+}
+
+/// Scales a 0..1 pixel for the face mesh model. ASSUMPTION (not verified against reference
+/// code): the model wants plain 0..1. Only the presence logit being high on real faces proves
+/// it, so this is the single place to change if footage shows otherwise.
+fn mesh_norm(v: f32) -> f32 {
+    v
+}
+
+fn dist(a: (f32, f32), b: (f32, f32)) -> f32 {
+    ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt()
+}
+
+fn eye_ratio(pts: &[(f32, f32)], idx: [usize; 6]) -> Option<f32> {
+    let p = |k: usize| pts.get(idx[k]).copied();
+    let (p1, p2, p3, p4, p5, p6) = (p(0)?, p(1)?, p(2)?, p(3)?, p(4)?, p(5)?);
+    let width = dist(p1, p4);
+    if !(width > 1e-3) {
+        return None;
+    }
+    Some((dist(p2, p6) + dist(p3, p5)) / (2.0 * width))
+}
+
+/// Eye aspect ratio averaged over both eyes. Only distances are used, so scale and roll do not matter.
+pub fn ear(pts: &[(f32, f32)]) -> Option<f32> {
+    let v = (eye_ratio(pts, RIGHT_EYE)? + eye_ratio(pts, LEFT_EYE)?) / 2.0;
+    v.is_finite().then_some(v)
+}
+
+/// Returns the eye aspect ratio of the best face in the frame, or `None` if there is none.
+pub fn observe(det_net: &Plan, mesh_net: &Plan, img: &Rgb, anchors: &[(f32, f32)]) -> Option<f32> {
+    let to_frame = letterbox_to_frame(img.w, img.h, DET_SIDE);
+    let input: Vec<f32> = warp(img, &to_frame, DET_SIDE).into_iter().map(detector_norm).collect();
+    let outs = net::run(det_net, DET_SIDE, input)?;
+    let faces = boxes::decode(
+        outs.first()?,
+        outs.get(1)?,
+        anchors,
+        DET_SIDE as f32,
+        6,
+        FACE_SCORE_MIN,
+        FACE_NMS_IOU,
+    );
+    let best = faces.first()?;
+    let (e0, e1) = (to_frame.apply(best.kps.first()?.0, best.kps.first()?.1), to_frame.apply(best.kps.get(1)?.0, best.kps.get(1)?.1));
+    // Roll: turn the crop so the line between the eyes is horizontal.
+    let rot = (e1.1 - e0.1).atan2(e1.0 - e0.0);
+    let (p0, p1) = (to_frame.apply(best.x0, best.y0), to_frame.apply(best.x1, best.y1));
+    let side = FACE_ENLARGE * (p1.0 - p0.0).abs().max((p1.1 - p0.1).abs());
+    if !(side > 1.0) || !side.is_finite() || !rot.is_finite() {
+        return None;
+    }
+    let crop = Affine::crop(((p0.0 + p1.0) / 2.0, (p0.1 + p1.1) / 2.0), side, rot, MESH_SIDE);
+    let input: Vec<f32> = warp(img, &crop, MESH_SIDE).into_iter().map(mesh_norm).collect();
+    let outs = net::run(mesh_net, MESH_SIDE, input)?;
+    if !(outs.get(1)?.first().copied()? > FACE_PRESENCE_LOGIT_MIN) {
+        return None;
+    }
+    let pts: Vec<(f32, f32)> = outs.first()?.chunks_exact(3).take(478).map(|c| crop.apply(c[0], c[1])).collect();
+    if pts.len() < 478 {
+        return None;
+    }
+    ear(&pts)
+}

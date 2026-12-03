@@ -1,0 +1,201 @@
+//! Live-human check: decides from a few webcam frames whether a person did the challenge.
+//! Frames come from untrusted clients: they are decoded in memory, one per thread at a time,
+//! and only the coarse `Verdict` ever leaves this module (no scores, landmarks or pixels).
+
+mod boxes;
+mod face;
+mod hand;
+mod image;
+mod net;
+mod pose;
+mod thresholds;
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::time::Instant;
+
+use image::ImageError;
+use net::Plan;
+use pose::FrameObs;
+use thresholds::*;
+// One definition of the frame bounds: the channel and the HTTP layer use the same numbers as the detector.
+pub use thresholds::{MAX_FRAMES, MIN_FRAMES};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Challenge {
+    FourFingers,
+    FistAndPalm,
+    BothPalms,
+    Blink,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    Passed,
+    TooFewFrames,
+    TooManyFrames,
+    BadImage,
+    ImageTooLarge,
+    Static,
+    NoHand,
+    WrongPose,
+    NoFace,
+    NoBlink,
+}
+
+/// The only thing callers learn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Verdict {
+    pub passed: bool,
+    pub reason: Reason,
+}
+
+fn verdict(reason: Reason) -> Verdict {
+    Verdict { passed: reason == Reason::Passed, reason }
+}
+
+/// The four models, parsed and optimised once at startup.
+pub struct Detector {
+    palm: Plan,
+    hand: Plan,
+    face_det: Plan,
+    face_mesh: Plan,
+    palm_anchors: Vec<(f32, f32)>,
+    face_anchors: Vec<(f32, f32)>,
+}
+
+impl Detector {
+    pub fn load() -> Result<Self, String> {
+        Ok(Self {
+            palm: net::load(include_bytes!("../../models/palm_detection.onnx"), 192)?,
+            hand: net::load(include_bytes!("../../models/hand_landmarks.onnx"), 224)?,
+            face_det: net::load(include_bytes!("../../models/face_detector.onnx"), 128)?,
+            face_mesh: net::load(include_bytes!("../../models/face_landmarks.onnx"), 256)?,
+            palm_anchors: boxes::palm_anchors(),
+            face_anchors: boxes::face_anchors(),
+        })
+    }
+
+    /// `frames` are JPEG files in capture order (oldest first).
+    pub fn check(&self, frames: &[&[u8]], challenge: Challenge) -> Verdict {
+        if frames.len() < MIN_FRAMES {
+            return verdict(Reason::TooFewFrames);
+        }
+        if frames.len() > MAX_FRAMES {
+            return verdict(Reason::TooManyFrames);
+        }
+        let started = Instant::now();
+
+        // Size limits first, from the headers alone, before anything is decoded.
+        let mut bad = false;
+        for f in frames {
+            match image::check_header(f) {
+                Ok(_) => {}
+                Err(ImageError::TooLarge) => return verdict(Reason::ImageTooLarge),
+                Err(ImageError::Bad) => bad = true,
+            }
+        }
+        if bad {
+            return verdict(Reason::BadImage);
+        }
+
+        // Pass 1: cheap thumbnails only, to reject a still photo before running any model.
+        let thumbs = par_map(frames, |bytes| image::decode(bytes).map(|img| image::gray_thumbnail(&img)));
+        let mut grays = Vec::with_capacity(thumbs.len());
+        for t in thumbs {
+            match t {
+                Ok(g) => grays.push(g),
+                Err(ImageError::TooLarge) => return verdict(Reason::ImageTooLarge),
+                Err(ImageError::Bad) => return verdict(Reason::BadImage),
+            }
+        }
+        if is_static(&grays) {
+            return verdict(Reason::Static);
+        }
+
+        // Pass 2: decode again (cheap next to inference) so no frame's pixels are kept around.
+        let observed = par_map(frames, |bytes| {
+            let img = image::decode(bytes)?;
+            Ok(self.observe(&img, challenge))
+        });
+        let mut obs = Vec::with_capacity(observed.len());
+        for o in observed {
+            match o {
+                Ok(o) => obs.push(o),
+                Err(ImageError::TooLarge) => return verdict(Reason::ImageTooLarge),
+                Err(ImageError::Bad) => return verdict(Reason::BadImage),
+            }
+        }
+        tracing::debug!(frames = frames.len(), elapsed_ms = started.elapsed().as_millis() as u64, "detect finished");
+        verdict(pose::decide(challenge, &obs))
+    }
+
+    fn observe(&self, img: &image::Rgb, challenge: Challenge) -> FrameObs {
+        match challenge {
+            Challenge::Blink => FrameObs {
+                hands: Vec::new(),
+                ear: face::observe(&self.face_det, &self.face_mesh, img, &self.face_anchors),
+            },
+            _ => FrameObs {
+                hands: hand::observe(&self.palm, &self.hand, img, &self.palm_anchors),
+                ear: None,
+            },
+        }
+    }
+}
+
+/// True when too few consecutive thumbnail pairs differ: a photo held up to the camera.
+fn is_static(grays: &[Vec<f32>]) -> bool {
+    let pairs = grays.len().saturating_sub(1);
+    if pairs == 0 {
+        return true;
+    }
+    let changed = grays
+        .windows(2)
+        .filter(|w| {
+            let sum: f32 = w[0].iter().zip(&w[1]).map(|(a, b)| (a - b).abs()).sum();
+            sum / w[0].len().max(1) as f32 > STATIC_EPS
+        })
+        .count();
+    changed * 100 < STATIC_MIN_CHANGED_PERCENT * pairs
+}
+
+/// Runs `f` on every frame with a few worker threads, keeping the input order. A panic inside
+/// `f` (a decoder bug on hostile input) becomes `BadImage` instead of taking the service down.
+fn par_map<T, F>(frames: &[&[u8]], f: F) -> Vec<Result<T, ImageError>>
+where
+    T: Send,
+    F: Fn(&[u8]) -> Result<T, ImageError> + Sync,
+{
+    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+    let workers = cores.min(MAX_THREADS).min(frames.len()).max(1);
+    let next = AtomicUsize::new(0);
+    let slots: Mutex<Vec<Option<Result<T, ImageError>>>> =
+        Mutex::new(frames.iter().map(|_| None).collect());
+    let work = || {
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            let Some(bytes) = frames.get(i) else { break };
+            let r = catch_unwind(AssertUnwindSafe(|| f(bytes))).unwrap_or(Err(ImageError::Bad));
+            if let Ok(mut s) = slots.lock() {
+                if let Some(slot) = s.get_mut(i) {
+                    *slot = Some(r);
+                }
+            }
+        }
+    };
+    std::thread::scope(|scope| {
+        // Spawned threads get a roomy stack for the nets; the caller works too, so a failed
+        // spawn only means less parallelism.
+        for _ in 1..workers {
+            let _ = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, &work);
+        }
+        work();
+    });
+    let slots = slots.into_inner().unwrap_or_else(|p| p.into_inner());
+    slots.into_iter().map(|s| s.unwrap_or(Err(ImageError::Bad))).collect()
+}
+
+#[cfg(test)]
+mod tests;

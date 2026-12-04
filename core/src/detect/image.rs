@@ -1,7 +1,7 @@
 //! JPEG decoding with hard limits, plus the small amount of image maths the models need:
 //! letterbox, bilinear affine warp and a tiny grayscale thumbnail. Everything is bounds-safe.
 
-use super::num::f32_of;
+use super::num::{f32_of, not_above};
 use super::thresholds::{MAX_PIXELS, MAX_SIDE, MIN_SIDE, STATIC_GRID};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
@@ -122,6 +122,10 @@ impl Affine {
         })
     }
 
+    /// Leaves every point where it is (tests).
+    #[cfg(test)]
+    pub const IDENTITY: Self = Self { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: 0.0 };
+
     /// Length factor of the map (source pixels per output pixel for a warp).
     pub fn scale(&self) -> f32 {
         (self.a * self.d - self.b * self.c).abs().sqrt()
@@ -142,6 +146,11 @@ impl Affine {
             ty: center.1 - h * (sin + cos),
         }
     }
+}
+
+/// A crop is usable when its side (frame pixels) is finite and above one pixel; NaN is refused.
+pub fn crop_side_ok(side: f32) -> bool {
+    !not_above(side, 1.0) && side.is_finite()
 }
 
 /// Map from a `size`x`size` letterboxed square (frame scaled to fit, centred, zero padding)
@@ -277,12 +286,31 @@ mod tests {
             }
         }
         let img = Rgb { w: 64, h: 64, data };
-        let id = Affine { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: 0.0 };
+        let id = Affine::IDENTITY;
         let out = warp(&img, &id, 64);
         assert!(out[(10 * 64 + 5) * 3] > 0.99 && out[(10 * 64 + 60) * 3] < 0.01);
         // Shifted far outside the source: all black.
         let far = Affine { tx: 1000.0, ..id };
         assert!(warp(&img, &far, 16).iter().all(|&v| v == 0.0));
+    }
+
+    #[test]
+    fn a_crop_side_must_be_finite_and_above_one_pixel() {
+        let up = f32::from_bits(1.0_f32.to_bits() + 1);
+        let down = f32::from_bits(1.0_f32.to_bits() - 1);
+        for (side, ok) in [
+            (2.0, true),
+            (up, true),
+            (1.0, false),
+            (down, false),
+            (0.0, false),
+            (-3.0, false),
+            (f32::NAN, false),
+            (f32::INFINITY, false),
+            (f32::NEG_INFINITY, false),
+        ] {
+            assert_eq!(crop_side_ok(side), ok, "{side}");
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Palm detection, hand landmarks and finger state.
 
 use super::boxes;
-use super::image::{Affine, Rgb, letterbox_to_frame, warp};
+use super::image::{Affine, Rgb, crop_side_ok, letterbox_to_frame, warp};
 use super::net::{self, Plan};
 use super::num::{f32_of, not_above, not_at_least};
 use super::pose::{HandObs, distinct_hands};
@@ -58,11 +58,26 @@ fn hand_crop(kps: &[(f32, f32)]) -> Option<Affine> {
     let (w, h) = (hi.0 - lo.0, hi.1 - lo.1);
     let lc = (f32::midpoint(lo.0, hi.0), f32::midpoint(lo.1, hi.1) - PALM_SHIFT_UP * h);
     let side = PALM_ENLARGE * w.max(h);
-    if not_above(side, 1.0) || !side.is_finite() {
+    if !crop_side_ok(side) {
         return None;
     }
     let center = (c0.0 + cos * lc.0 - sin * lc.1, c0.1 + sin * lc.0 + cos * lc.1);
     Some(Affine::crop(center, side, rot, LM_SIDE))
+}
+
+/// The 21 landmarks of one hand in frame pixels, from the landmark net's outputs (`[landmarks, presence]`). `None`
+/// unless the net says a hand is there (presence at least `HAND_PRESENCE_MIN`; NaN or a missing value fails closed)
+/// and all 21 points are finite.
+fn hand_points(outs: &[Vec<f32>], crop: &Affine) -> Option<Vec<(f32, f32)>> {
+    let presence = outs.get(1).and_then(|v| v.first().copied()).unwrap_or(0.0);
+    if not_at_least(presence, HAND_PRESENCE_MIN) {
+        return None;
+    }
+    let pts: Vec<(f32, f32)> = outs.first()?.chunks_exact(3).take(21).map(|c| crop.apply(c[0], c[1])).collect();
+    if pts.len() < 21 || pts.iter().any(|p| !p.0.is_finite() || !p.1.is_finite()) {
+        return None;
+    }
+    Some(pts)
 }
 
 /// Finds hands in one frame. Returns an empty list when nothing is found or a model run fails.
@@ -80,15 +95,7 @@ pub fn observe(palm_net: &Plan, lm_net: &Plan, img: &Rgb, anchors: &[(f32, f32)]
         let kps: Vec<(f32, f32)> = palm.kps.iter().map(|&(x, y)| to_frame.apply(x, y)).collect();
         let Some(crop) = hand_crop(&kps) else { continue };
         let Some(outs) = net::run(lm_net, LM_SIDE, &warp(img, &crop, LM_SIDE)) else { continue };
-        let presence = outs.get(1).and_then(|v| v.first().copied()).unwrap_or(0.0);
-        if not_at_least(presence, HAND_PRESENCE_MIN) {
-            continue;
-        }
-        let Some(raw) = outs.first() else { continue };
-        let pts: Vec<(f32, f32)> = raw.chunks_exact(3).take(21).map(|c| crop.apply(c[0], c[1])).collect();
-        if pts.len() < 21 || pts.iter().any(|p| !p.0.is_finite() || !p.1.is_finite()) {
-            continue;
-        }
+        let Some(pts) = hand_points(&outs, &crop) else { continue };
         let bbox = pts.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| {
             [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]
         });
@@ -183,6 +190,38 @@ mod tests {
         assert_eq!(fingers_extended(&hand_of(1e-3)), 0, "exactly the threshold is not above it");
         assert_eq!(fingers_extended(&hand_of(f32::from_bits(1e-3_f32.to_bits() + 1))), 4, "just above");
         assert_eq!(fingers_extended(&hand_of(f32::NAN)), 0, "NaN size fails closed");
+    }
+
+    /// Net outputs: 21 landmarks (x, y, z) and a presence score.
+    fn lm_outs(presence: f32) -> Vec<Vec<f32>> {
+        vec![(0_u32..63).map(f32_of).collect(), vec![presence]]
+    }
+
+    #[test]
+    fn a_hand_needs_the_presence_score_at_least_the_minimum() {
+        let near = |p: f32| hand_points(&lm_outs(p), &Affine::IDENTITY).is_some();
+        assert!(near(1.0));
+        assert!(near(HAND_PRESENCE_MIN), "exactly the minimum counts (at least)");
+        assert!(!near(f32::from_bits(HAND_PRESENCE_MIN.to_bits() - 1)), "just below");
+        assert!(near(f32::from_bits(HAND_PRESENCE_MIN.to_bits() + 1)), "just above");
+        assert!(!near(f32::NAN), "NaN fails closed");
+        assert!(!near(f32::NEG_INFINITY) && near(f32::INFINITY));
+        assert!(hand_points(&lm_outs(1.0)[..1], &Affine::IDENTITY).is_none(), "no presence output: refused");
+        assert!(hand_points(&[], &Affine::IDENTITY).is_none());
+    }
+
+    #[test]
+    fn hand_points_are_21_finite_points_in_frame_pixels() {
+        let pts = hand_points(&lm_outs(1.0), &Affine::IDENTITY).expect("a present hand");
+        assert_eq!((pts.len(), pts[0], pts[20]), (21, (0.0, 1.0), (60.0, 61.0)), "x, y of each triple, z dropped");
+        let mut short = lm_outs(1.0);
+        short[0].truncate(62);
+        assert!(hand_points(&short, &Affine::IDENTITY).is_none(), "a missing point");
+        let mut bad = lm_outs(1.0);
+        bad[0][30] = f32::NAN;
+        assert!(hand_points(&bad, &Affine::IDENTITY).is_none(), "a NaN landmark");
+        bad[0][30] = f32::INFINITY;
+        assert!(hand_points(&bad, &Affine::IDENTITY).is_none(), "an infinite landmark");
     }
 
     #[test]

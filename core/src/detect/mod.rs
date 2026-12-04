@@ -201,7 +201,11 @@ impl Detector {
                 Err(ImageError::Bad) => return verdict(Reason::BadImage),
             }
         }
-        tracing::debug!(frames = frames.len(), elapsed_ms = started.elapsed().as_millis() as u64, "detect finished");
+        tracing::debug!(
+            frames = frames.len(),
+            elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            "detect finished"
+        );
         verdict(pose::decide(challenge, &obs))
     }
 

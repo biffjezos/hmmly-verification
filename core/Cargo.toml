@@ -49,7 +49,6 @@ pedantic = { level = "deny", priority = -1 }
 # group docs
 # group casts (detector)
 cast_precision_loss = "allow"
-cast_possible_truncation = "allow"
 # The workspace allows this one on purpose (its `# Errors` sections are written where they help).
 missing_errors_doc = "allow"
 # Intentional: `!(x > t)` is true for NaN, so a NaN score fails closed. Rewriting it with `<=` would let NaN pass.

@@ -25,13 +25,14 @@ pub fn fingers_extended(lm: &[(f32, f32)]) -> u8 {
     if !(size > 1e-3) {
         return 0;
     }
+    // At most `FINGERS.len()` (four) ones are added, so the `u8` sum cannot overflow.
     FINGERS
         .iter()
-        .filter(|&&(pip, tip)| match (lm.get(pip), lm.get(tip)) {
-            (Some(&p), Some(&t)) => dist(t, wrist) > dist(p, wrist) + FINGER_MARGIN * size,
-            _ => false,
+        .map(|&(pip, tip)| match (lm.get(pip), lm.get(tip)) {
+            (Some(&p), Some(&t)) => u8::from(dist(t, wrist) > dist(p, wrist) + FINGER_MARGIN * size),
+            _ => 0,
         })
-        .count() as u8
+        .sum()
 }
 
 /// Crop transform for one palm: turns the hand so wrist -> middle-finger base points up, shifts
@@ -159,5 +160,9 @@ mod tests {
     fn degenerate_landmarks_count_as_no_fingers() {
         assert_eq!(fingers_extended(&[]), 0);
         assert_eq!(fingers_extended(&[(1.0, 1.0); 21]), 0);
+        // A hand with fewer points than the finger tips has no extended finger among the missing ones.
+        let mut short = vec![(0.0, 0.0); 10];
+        short[9] = (0.0, -1.0);
+        assert_eq!(fingers_extended(&short), 0);
     }
 }

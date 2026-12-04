@@ -165,12 +165,20 @@ fn halve(img: &Rgb) -> Rgb {
                     sum += u32::from(img.data.get((sy * img.w + sx) * 3 + c).copied().unwrap_or(0));
                 }
                 if let Some(o) = data.get_mut((y * w + x) * 3 + c) {
-                    *o = ((sum + 2) / 4) as u8;
+                    // At most (4 * 255 + 2) / 4 = 255, so the conversion never saturates.
+                    *o = u8::try_from((sum + 2) / 4).unwrap_or(u8::MAX);
                 }
             }
         }
     }
     Rgb { w, h, data }
+}
+
+/// A whole float as an `i64`. The only float-to-integer cast of the detector: a Rust `as` from a float saturates
+/// and maps NaN to 0, so it cannot wrap or be undefined; the caller has already clamped the value to +-1e6.
+#[expect(clippy::cast_possible_truncation, reason = "float to int saturates in Rust and the value is pre-clamped")]
+fn to_i64(whole: f32) -> i64 {
+    whole as i64
 }
 
 fn sample(img: &Rgb, x: f32, y: f32) -> [f32; 3] {
@@ -179,7 +187,7 @@ fn sample(img: &Rgb, x: f32, y: f32) -> [f32; 3] {
     let fy = (y - 0.5).clamp(-1e6, 1e6);
     let (x0, y0) = (fx.floor(), fy.floor());
     let (tx, ty) = (fx - x0, fy - y0);
-    let (xi, yi) = (x0 as i64, y0 as i64);
+    let (xi, yi) = (to_i64(x0), to_i64(y0));
     let px = |xx: i64, yy: i64| -> [f32; 3] {
         // A negative coordinate has no `usize`: it is outside the image, so black.
         let (Ok(xx), Ok(yy)) = (usize::try_from(xx), usize::try_from(yy)) else { return [0.0; 3] };
@@ -277,6 +285,15 @@ mod tests {
     }
 
     #[test]
+    fn halve_rounds_the_block_mean_to_nearest() {
+        // One 2x2 block, one channel value per pixel in all three channels: mean 0.5 rounds up, 0.25 down.
+        let block = |v: [u8; 4]| Rgb { w: 2, h: 2, data: v.iter().flat_map(|&b| [b; 3]).collect() };
+        for (px, want) in [([1, 0, 0, 0], 0), ([1, 1, 0, 0], 1), ([1, 1, 1, 0], 1), ([255; 4], 255), ([0; 4], 0)] {
+            assert_eq!(halve(&block(px)).data, [want; 3], "{px:?}");
+        }
+    }
+
+    #[test]
     fn sample_blends_with_black_outside_every_edge() {
         // All-white 4x3 image: a sample half a pixel outside an edge is half white, further out it is black,
         // whatever the sign or size of the coordinate.
@@ -286,6 +303,9 @@ mod tests {
         for (x, y) in [(0.0, 1.5), (4.0, 1.5), (2.0, 0.0), (2.0, 3.0)] {
             assert!((at(x, y) - 0.5).abs() < 1e-6, "{x},{y}: half a pixel outside an edge");
         }
+        // Not a number stays not a number (never mistaken for a pixel); infinity is far outside.
+        assert!(at(f32::NAN, 1.5).is_nan() && at(2.0, f32::NAN).is_nan());
+        assert!(at(f32::INFINITY, 1.5).abs() < 1e-6 && at(2.0, f32::NEG_INFINITY).abs() < 1e-6);
         for (x, y) in
             [(-1.5, 1.5), (5.5, 1.5), (2.0, -1.5), (2.0, 4.5), (-1e9, 1.5), (1e9, 1.5), (2.0, -1e9), (2.0, 1e9)]
         {

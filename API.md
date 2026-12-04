@@ -1,7 +1,7 @@
 # API (`hmmly-verification-core` 0.1.0)
 
 > **Review status:** written and reviewed only by AI agents; no independent human review. Pre-1.0: a breaking change
-> bumps the minor version. Pin the tag `v0.1.0` (created by the owner); this file describes that release.
+> bumps the minor version. Pin the tag `v0.1.1` (created by the owner); this file describes that release.
 
 Consumers pin a git tag, never a branch. The crate has no database, HTTP framework, global state or environment
 reads: the application hands in models, time, keys and storage.
@@ -52,8 +52,9 @@ who may call, and the headshot rules (a registered account only; store a `Sealed
 
 ## `detect`: the check
 - `Detector::embedded()` loads the models shipped in the crate (`Models::EMBEDDED`, pinned by `core/models/SHA256SUMS`,
-  checked by a test and by CI). Build it once at start; it fails if a model does not load, and the application must
-  then not start.
+  checked by a test and by CI). Build it once at start; it first hashes the models against the pinned SHA-256 digests
+  and fails with `model_hash_mismatch: <file>` if one differs, and fails if a model does not load. The application
+  must then not start.
 - `Detector::new(&Models)` takes other model bytes. **Nothing checks them**: using models other than the shipped
   ones is the application's own trust decision.
 - `Detector::check(&[&[u8]] jpeg_frames, Challenge) -> Verdict { passed, reason }`. Only the coarse `Reason` leaves

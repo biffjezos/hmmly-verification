@@ -20,6 +20,7 @@ use image::ImageError;
 use net::Plan;
 use num::f32_of;
 use pose::FrameObs;
+use sha2::{Digest, Sha256};
 use thresholds::{MAX_THREADS, STATIC_EPS, STATIC_MIN_CHANGED_PERCENT};
 // One definition of the frame bounds: the channel and the HTTP layer use the same numbers as the detector.
 pub use thresholds::{MAX_FRAMES, MIN_FRAMES};
@@ -105,7 +106,7 @@ pub struct Detector {
 }
 
 /// The four ONNX files, handed in by the application. [`Models::EMBEDDED`] is the set shipped in this crate
-/// (`models/SHA256SUMS` pins it, CI and a test check it).
+/// (`models/SHA256SUMS` pins it; CI, a test and [`Detector::embedded`] check it).
 #[derive(Clone, Copy)]
 pub struct Models<'a> {
     /// `MediaPipe` palm detector.
@@ -128,13 +129,52 @@ impl Models<'static> {
     };
 }
 
+/// SHA-256 (lower-case hex) of each file of [`Models::EMBEDDED`], in the order of [`Models::files`]; a test keeps
+/// them equal to `models/SHA256SUMS`.
+const EMBEDDED_SHA256: [&str; 4] = [
+    "78ff51c38496b7fc8b8ebdb6cc8c1abb02fa6c38427c6848254cdaba57fcce7c",
+    "db0898ae717b76b075d9bf563af315b29562e11f8df5027a1ef07b02bef6d81c",
+    "b43af66accc895be46a2d714067a4c97d0ab0e226cd04589b1ac6f76e5e5c53a",
+    "7dac2a917db25334b27d340a6a876550b32dfe045ec3a0d9f5d06458b73cab14",
+];
+
+impl Models<'_> {
+    /// The four files with the names they have in `models/SHA256SUMS`.
+    fn files(&self) -> [(&'static str, &[u8]); 4] {
+        [
+            ("palm_detection.onnx", self.palm_detection),
+            ("hand_landmarks.onnx", self.hand_landmarks),
+            ("face_detector.onnx", self.face_detector),
+            ("face_landmarks.onnx", self.face_landmarks),
+        ]
+    }
+
+    /// Fails on the first file whose SHA-256 is not the pinned one.
+    fn verify(&self, pinned: &[&str; 4]) -> Result<(), String> {
+        for ((name, bytes), want) in self.files().into_iter().zip(pinned) {
+            if crate::session::hex(&Sha256::digest(bytes)) != *want {
+                return Err(format!("model_hash_mismatch: {name}"));
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Detector {
     /// The detector with the models shipped in this crate ([`Models::EMBEDDED`]): the default for applications.
+    /// The bytes are hashed against the pinned SHA-256 digests first (about 13 MB, at startup only).
     ///
     /// # Errors
-    /// A description of the model that could not be loaded.
+    /// `model_hash_mismatch: <file>` if a model is not the pinned one, else a description of the model that could
+    /// not be loaded.
     pub fn embedded() -> Result<Self, String> {
-        Self::new(&Models::EMBEDDED)
+        Self::verified(&Models::EMBEDDED, &EMBEDDED_SHA256)
+    }
+
+    /// [`Models::verify`] on the exact bytes, then [`Detector::new`] on the same bytes.
+    fn verified(models: &Models<'_>, pinned: &[&str; 4]) -> Result<Self, String> {
+        models.verify(pinned)?;
+        Self::new(models)
     }
 
     /// Parses and optimises the four models. Fails (and the caller must not start) if one does not load.

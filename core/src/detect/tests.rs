@@ -2,7 +2,6 @@
 
 use super::*;
 use jpeg_encoder::{ColorType, Encoder};
-use sha2::{Digest, Sha256};
 use std::sync::OnceLock;
 
 fn detector() -> &'static Detector {
@@ -51,16 +50,9 @@ fn refs(v: &[Vec<u8>]) -> Vec<&[u8]> {
 const ALL: [Challenge; 4] = [Challenge::FourFingers, Challenge::FistAndPalm, Challenge::BothPalms, Challenge::Blink];
 
 #[test]
-fn model_files_match_sha256sums() {
+fn pinned_digests_match_sha256sums() {
     let sums = include_str!("../../models/SHA256SUMS");
-    let m = Models::EMBEDDED;
-    let files: [(&str, &[u8]); 4] = [
-        ("palm_detection.onnx", m.palm_detection),
-        ("hand_landmarks.onnx", m.hand_landmarks),
-        ("face_detector.onnx", m.face_detector),
-        ("face_landmarks.onnx", m.face_landmarks),
-    ];
-    for (name, bytes) in files {
+    for ((name, _), pinned) in Models::EMBEDDED.files().into_iter().zip(EMBEDDED_SHA256) {
         let want = sums
             .lines()
             .find_map(|l| {
@@ -68,9 +60,39 @@ fn model_files_match_sha256sums() {
                 (file.trim().trim_start_matches('*') == name).then_some(hash)
             })
             .expect("listed in SHA256SUMS");
-        let got = crate::session::hex(&Sha256::digest(bytes));
-        assert_eq!(got, want, "{name}");
+        assert_eq!(pinned, want, "{name}");
     }
+}
+
+#[test]
+fn embedded_models_match_pinned_digests() {
+    assert_eq!(Models::EMBEDDED.verify(&EMBEDDED_SHA256), Ok(()));
+}
+
+#[test]
+fn a_changed_model_is_refused_by_name_before_loading() {
+    let e = Models::EMBEDDED;
+    let names = ["palm_detection.onnx", "hand_landmarks.onnx", "face_detector.onnx", "face_landmarks.onnx"];
+    for (i, name) in names.into_iter().enumerate() {
+        let mut bytes = [e.palm_detection, e.hand_landmarks, e.face_detector, e.face_landmarks].map(<[u8]>::to_vec);
+        bytes[i][0] ^= 1;
+        let other = Models {
+            palm_detection: &bytes[0],
+            hand_landmarks: &bytes[1],
+            face_detector: &bytes[2],
+            face_landmarks: &bytes[3],
+        };
+        assert_eq!(Detector::verified(&other, &EMBEDDED_SHA256).err(), Some(format!("model_hash_mismatch: {name}")));
+    }
+}
+
+/// Tripwire: `embedded()` must hand the real models and the real pinned digests to `verified`, nothing else.
+#[test]
+fn embedded_checks_the_real_models_against_the_real_digests() {
+    let squashed: String = include_str!("mod.rs").split_whitespace().collect();
+    assert!(
+        squashed.contains("pubfnembedded()->Result<Self,String>{Self::verified(&Models::EMBEDDED,&EMBEDDED_SHA256)}")
+    );
 }
 
 #[test]

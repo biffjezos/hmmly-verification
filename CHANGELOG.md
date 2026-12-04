@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+## 0.1.1 (the owner tags `v0.1.1`)
+### Changed
+- `Detector::embedded()` hashes the four embedded models against pinned SHA-256 digests (constants in the crate, kept equal to `core/models/SHA256SUMS` by a test) before loading, and fails closed with `model_hash_mismatch: <file>` on a difference. About 13 MB hashed at startup. The digests are compiled in, so this guards against a swapped or corrupted model file in a vendored copy or build pipeline, not against someone who can change the library source.
+- No API signature change; the only new behaviour is the extra `Err` from `embedded()`. Nothing to migrate.
+
 ## 0.1.0 (first release; the owner tags `v0.1.0`)
 The library extracted from bbn's `services/verification-service`, decoupled from bbn: crate `hmmly-verification-core`
 (`core/`), pinned by git tag, no bbn dependency. Contract: `API.md`.

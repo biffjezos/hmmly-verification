@@ -1,7 +1,7 @@
-# API (pre-release, `hmmly-verification-core` 0.0.0)
+# API (`hmmly-verification-core` 0.1.0)
 
-> **Review status:** written and reviewed only by AI agents; no independent human review. Nothing is released yet:
-> no tag exists, so nothing can be pinned. This file describes what the crate offers on `main`.
+> **Review status:** written and reviewed only by AI agents; no independent human review. Pre-1.0: a breaking change
+> bumps the minor version. Pin the tag `v0.1.0` (created by the owner); this file describes that release.
 
 Consumers pin a git tag, never a branch. The crate has no database, HTTP framework, global state or environment
 reads: the application hands in models, time, keys and storage.
@@ -59,7 +59,7 @@ who may call, and the headshot rules (a registered account only; store a `Sealed
 - `Detector::check(&[&[u8]] jpeg_frames, Challenge) -> Verdict { passed, reason }`. Only the coarse `Reason` leaves
   the module (no scores, landmarks or pixels). Frames are untrusted input: decoded in memory, size-limited from the
   headers first, and never written anywhere. A NaN score fails closed.
-- Detection accuracy on real webcams has not been measured (see CHANGELOG).
+- Detection accuracy on real webcams has not been measured (see `core/models/NOTICE.md`).
 
 ## `attest`: key proof and pass
 - `Attester::new(signing_key_pkcs8, public_key)`: the service's own Ed25519 key, handed in by the application (nothing

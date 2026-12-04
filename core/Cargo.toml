@@ -36,19 +36,5 @@ serde_json   = "1"
 # Builds synthetic JPEGs for the tests only.
 jpeg-encoder = "0.6"
 
-# TEMPORARY: the code is moved unchanged from bbn and does not yet meet the workspace lints (numeric casts in the
-# detector, a few default-clippy findings). Each relaxation below is removed in its own commit until `[lints] workspace = true` holds.
-[lints.rust]
-unsafe_code  = "forbid"
-missing_docs = "deny"
-
-[lints.clippy]
-# Pedantic is on; only the lints that still fire in the moved code are allowed, by name, in groups. Every group is
-# removed in its own commit (with its code fixes), then `[lints] workspace = true` replaces this table.
-pedantic = { level = "deny", priority = -1 }
-# group docs
-# The workspace allows this one on purpose (its `# Errors` sections are written where they help).
-missing_errors_doc = "allow"
-# Intentional: `!(x > t)` is true for NaN, so a NaN score fails closed. Rewriting it with `<=` would let NaN pass.
-neg_cmp_op_on_partial_ord = "allow"
-# Moved code, to be cleaned up one lint per commit (each is a plain default-clippy finding, no behaviour change).
+[lints]
+workspace = true

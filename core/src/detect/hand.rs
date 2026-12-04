@@ -3,7 +3,7 @@
 use super::boxes;
 use super::image::{Affine, Rgb, letterbox_to_frame, warp};
 use super::net::{self, Plan};
-use super::num::f32_of;
+use super::num::{f32_of, not_above, not_at_least};
 use super::pose::{HandObs, distinct_hands};
 use super::thresholds::{
     FINGER_MARGIN, HAND_PRESENCE_MIN, MAX_PALMS, PALM_ENLARGE, PALM_NMS_IOU, PALM_SCORE_MIN, PALM_SHIFT_UP,
@@ -23,7 +23,7 @@ fn dist(a: (f32, f32), b: (f32, f32)) -> f32 {
 pub fn fingers_extended(lm: &[(f32, f32)]) -> u8 {
     let (Some(&wrist), Some(&mid_base)) = (lm.first(), lm.get(9)) else { return 0 };
     let size = dist(wrist, mid_base);
-    if !(size > 1e-3) {
+    if not_above(size, 1e-3) {
         return 0;
     }
     // At most `FINGERS.len()` (four) ones are added, so the `u8` sum cannot overflow.
@@ -58,7 +58,7 @@ fn hand_crop(kps: &[(f32, f32)]) -> Option<Affine> {
     let (w, h) = (hi.0 - lo.0, hi.1 - lo.1);
     let lc = (f32::midpoint(lo.0, hi.0), f32::midpoint(lo.1, hi.1) - PALM_SHIFT_UP * h);
     let side = PALM_ENLARGE * w.max(h);
-    if !(side > 1.0) || !side.is_finite() {
+    if not_above(side, 1.0) || !side.is_finite() {
         return None;
     }
     let center = (c0.0 + cos * lc.0 - sin * lc.1, c0.1 + sin * lc.0 + cos * lc.1);
@@ -81,7 +81,7 @@ pub fn observe(palm_net: &Plan, lm_net: &Plan, img: &Rgb, anchors: &[(f32, f32)]
         let Some(crop) = hand_crop(&kps) else { continue };
         let Some(outs) = net::run(lm_net, LM_SIDE, &warp(img, &crop, LM_SIDE)) else { continue };
         let presence = outs.get(1).and_then(|v| v.first().copied()).unwrap_or(0.0);
-        if !(presence >= HAND_PRESENCE_MIN) {
+        if not_at_least(presence, HAND_PRESENCE_MIN) {
             continue;
         }
         let Some(raw) = outs.first() else { continue };
@@ -165,5 +165,40 @@ mod tests {
         let mut short = vec![(0.0, 0.0); 10];
         short[9] = (0.0, -1.0);
         assert_eq!(fingers_extended(&short), 0);
+    }
+
+    #[test]
+    fn a_hand_must_have_a_size_above_the_threshold() {
+        // Wrist at the origin, middle-finger base at distance `size`, every tip far out and every pip at the wrist.
+        let hand_of = |size: f32| {
+            let mut lm = vec![(0.0, 0.0); 21];
+            lm[9] = (0.0, -size);
+            for (_, tip) in FINGERS {
+                lm[tip] = (10.0, 0.0);
+            }
+            lm
+        };
+        assert_eq!(dist((0.0, 0.0), (0.0, -1e-3)).to_bits(), 1e-3_f32.to_bits(), "the size is exactly 1e-3");
+        assert_eq!(fingers_extended(&hand_of(1.0)), 4);
+        assert_eq!(fingers_extended(&hand_of(1e-3)), 0, "exactly the threshold is not above it");
+        assert_eq!(fingers_extended(&hand_of(f32::from_bits(1e-3_f32.to_bits() + 1))), 4, "just above");
+        assert_eq!(fingers_extended(&hand_of(f32::NAN)), 0, "NaN size fails closed");
+    }
+
+    #[test]
+    fn a_palm_crop_needs_a_side_above_one() {
+        // Palm points whose turned frame is the image frame: wrist (0,0), middle (0,-e) points straight up, and the
+        // box is e wide and e high, so the crop side is PALM_ENLARGE * e.
+        let palm = |e: f32| {
+            let mut kps = vec![(0.0, 0.0); 7];
+            kps[1] = (e, 0.0);
+            kps[2] = (0.0, -e);
+            kps
+        };
+        assert!(hand_crop(&palm(0.5)).is_some(), "side 1.5");
+        assert!(hand_crop(&palm(0.3)).is_none(), "side 0.9");
+        assert!(hand_crop(&palm(0.0)).is_none(), "no extent");
+        assert!(hand_crop(&palm(f32::NAN)).is_none(), "NaN fails closed");
+        assert!(hand_crop(&palm(f32::INFINITY)).is_none(), "infinite is refused");
     }
 }

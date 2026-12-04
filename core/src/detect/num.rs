@@ -1,7 +1,8 @@
-//! The one way the detector turns a count or a size into a float.
+//! The detector's two numeric rules: how a count becomes a float, and how a score is compared with its threshold.
 
 /// `n` as an `f32`, rounded to nearest (ties to even) exactly like `n as f32`. Every use is a pixel size, grid size
-/// or count far below 2^24, where the conversion is exact; a value that does not fit a `u32` saturates.
+/// or count far below 2^24, where the conversion is exact. Unsigned only: anything that does not fit a `u32`
+/// (a negative number included) saturates to `u32::MAX`.
 ///
 /// The `u32` is split into two `u16` halves: each half and `65536 * high` are exact in `f32`, so the single
 /// addition is the only rounding, the same one the cast would make.
@@ -10,9 +11,44 @@ pub fn f32_of<T: TryInto<u32>>(n: T) -> f32 {
     f32::from(u16::from_be_bytes([h0, h1])) * 65_536.0 + f32::from(u16::from_be_bytes([l0, l1]))
 }
 
+/// `!(x > threshold)`: true when `x` is not above `threshold`, and **true for NaN**, so a NaN score is rejected
+/// (fails closed). Never rewrite it as `x <= threshold`: that is false for NaN and would let it pass.
+#[expect(clippy::neg_cmp_op_on_partial_ord, reason = "NaN must fail closed: `x <= t` would let NaN pass")]
+pub fn not_above(x: f32, threshold: f32) -> bool {
+    !(x > threshold)
+}
+
+/// `!(x >= threshold)`: true when `x` is below `threshold`, and **true for NaN**, so a NaN score is rejected
+/// (fails closed). Never rewrite it as `x < threshold`: that is false for NaN and would let it pass.
+#[expect(clippy::neg_cmp_op_on_partial_ord, reason = "NaN must fail closed: `x < t` would let NaN pass")]
+pub fn not_at_least(x: f32, threshold: f32) -> bool {
+    !(x >= threshold)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::f32_of;
+    use super::{f32_of, not_above, not_at_least};
+
+    #[test]
+    fn nan_and_anything_not_above_the_threshold_is_rejected() {
+        let t = 0.5_f32;
+        let up = f32::from_bits(t.to_bits() + 1);
+        let down = f32::from_bits(t.to_bits() - 1);
+        // (x, not_above, not_at_least)
+        for (x, above, at_least) in [
+            (f32::NAN, true, true),
+            (f32::NEG_INFINITY, true, true),
+            (down, true, true),
+            (t, true, false),
+            (up, false, false),
+            (f32::INFINITY, false, false),
+        ] {
+            assert_eq!(not_above(x, t), above, "not_above({x})");
+            assert_eq!(not_at_least(x, t), at_least, "not_at_least({x})");
+        }
+        // A NaN threshold rejects everything too.
+        assert!(not_above(1.0, f32::NAN) && not_at_least(1.0, f32::NAN));
+    }
 
     /// Bit pattern, so the checks are exact (no float comparison).
     fn bits(x: f32) -> u32 {

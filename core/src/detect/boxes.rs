@@ -1,7 +1,7 @@
 //! Anchors, box decoding and non-maximum suppression shared by the palm and face detectors
 //! (both are SSD-style `MediaPipe` nets with anchor width = height = 1).
 
-use super::num::f32_of;
+use super::num::{f32_of, not_above};
 
 /// One detection in the detector's input pixel space.
 #[derive(Clone, Debug)]
@@ -84,7 +84,7 @@ pub fn decode(
             break;
         };
         let score = sigmoid(logit);
-        if !(score > score_min) {
+        if not_above(score, score_min) {
             continue;
         }
         let cx = (row[0] / input + ax) * input;
@@ -140,5 +140,16 @@ mod tests {
         assert_eq!(d.len(), 1);
         assert!((d[0].x0 - (96.0 - 19.2)).abs() < 1e-3 && (d[0].y1 - (96.0 + 19.2)).abs() < 1e-3);
         assert!(decode(&raw, &[-5.0], &anchors, 192.0, 0, 0.5, 0.3).is_empty());
+    }
+
+    #[test]
+    fn a_score_at_the_minimum_or_not_a_number_is_dropped() {
+        let (anchors, raw) = ([(0.5, 0.5)], [0.0, 0.0, 38.4, 38.4]);
+        let min = sigmoid(5.0);
+        let below = f32::from_bits(min.to_bits() - 1);
+        assert!(decode(&raw, &[5.0], &anchors, 192.0, 0, min, 0.3).is_empty(), "exactly the minimum is not above it");
+        assert_eq!(decode(&raw, &[5.0], &anchors, 192.0, 0, below, 0.3).len(), 1, "just above the minimum is kept");
+        assert!(decode(&raw, &[f32::NAN], &anchors, 192.0, 0, 0.5, 0.3).is_empty(), "a NaN score fails closed");
+        assert!(decode(&raw, &[5.0], &anchors, 192.0, 0, f32::NAN, 0.3).is_empty(), "a NaN minimum rejects all");
     }
 }

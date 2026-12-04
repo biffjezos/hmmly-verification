@@ -44,11 +44,13 @@ messages) and the first consumer (bbn, which keeps the binary, HTTP routes, Mong
 - The code is imported in separate, judgeable steps: scaffold, byte-for-byte move, models, then decoupling commits.
 
 ## Lint ledger (may only shrink)
-Workspace lints are `unsafe_code = forbid`, `missing_docs = deny`, clippy pedantic deny. `core/Cargo.toml` relaxes them
-for the code moved unchanged from bbn. A NEW allow (here or as `#[allow]` in code) needs the gate's clearance; it
-counts as a standards regression. Each row is removed in its own commit; remove the row with it.
+`core/Cargo.toml` is `[lints] workspace = true`: `unsafe_code = forbid`, `missing_docs = deny`, clippy pedantic deny
+(the workspace allows `module_name_repetitions` and `missing_errors_doc` by name). There is no crate-level allow.
+The only in-code exceptions are three `#[expect]`s; a NEW allow or expect needs the gate's clearance and counts as a
+standards regression. `expect` fails the build when its lint stops firing.
 
-| Allow in `core/Cargo.toml` | Why | Removed by |
+| Exception | Where | Why |
 |---|---|---|
-| `missing_errors_doc` | allowed by the workspace too; goes with the switch to `[lints] workspace = true` | last 4g commit |
-| `neg_cmp_op_on_partial_ord` | PERMANENT: `!(x > t)` is true for NaN, so a NaN score fails closed; `<=` would let NaN pass. Keep a comment at each use. | never |
+| `#[expect(cast_possible_truncation)]` | `detect/image.rs` `to_i64` | PERMANENT: the only float-to-int cast; Rust saturates and maps NaN to 0, the input is pre-clamped to +-1e6. |
+| `#[expect(neg_cmp_op_on_partial_ord)]` | `detect/num.rs` `not_above` | PERMANENT: `!(x > t)` is true for NaN, so a NaN score fails closed; `<=` would let NaN pass. |
+| `#[expect(neg_cmp_op_on_partial_ord)]` | `detect/num.rs` `not_at_least` | PERMANENT: same for `!(x >= t)`. Every threshold check goes through these two; never rewrite them. |

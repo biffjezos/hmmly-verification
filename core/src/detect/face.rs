@@ -3,7 +3,7 @@
 use super::boxes;
 use super::image::{Affine, Rgb, letterbox_to_frame, warp};
 use super::net::{self, Plan};
-use super::num::f32_of;
+use super::num::{f32_of, not_above};
 use super::thresholds::{FACE_ENLARGE, FACE_NMS_IOU, FACE_PRESENCE_LOGIT_MIN, FACE_SCORE_MIN};
 
 const DET_SIDE: usize = 128;
@@ -33,7 +33,7 @@ fn eye_ratio(pts: &[(f32, f32)], idx: [usize; 6]) -> Option<f32> {
     let p = |k: usize| pts.get(idx[k]).copied();
     let (p1, p2, p3, p4, p5, p6) = (p(0)?, p(1)?, p(2)?, p(3)?, p(4)?, p(5)?);
     let width = dist(p1, p4);
-    if !(width > 1e-3) {
+    if not_above(width, 1e-3) {
         return None;
     }
     Some((dist(p2, p6) + dist(p3, p5)) / (2.0 * width))
@@ -60,13 +60,13 @@ pub fn observe(det_net: &Plan, mesh_net: &Plan, img: &Rgb, anchors: &[(f32, f32)
     let rot = (e1.1 - e0.1).atan2(e1.0 - e0.0);
     let (p0, p1) = (to_frame.apply(best.x0, best.y0), to_frame.apply(best.x1, best.y1));
     let side = FACE_ENLARGE * (p1.0 - p0.0).abs().max((p1.1 - p0.1).abs());
-    if !(side > 1.0) || !side.is_finite() || !rot.is_finite() {
+    if not_above(side, 1.0) || !side.is_finite() || !rot.is_finite() {
         return None;
     }
     let crop = Affine::crop((f32::midpoint(p0.0, p1.0), f32::midpoint(p0.1, p1.1)), side, rot, MESH_SIDE);
     let input: Vec<f32> = warp(img, &crop, MESH_SIDE).into_iter().map(mesh_norm).collect();
     let outs = net::run(mesh_net, MESH_SIDE, &input)?;
-    if !(outs.get(1)?.first().copied()? > FACE_PRESENCE_LOGIT_MIN) {
+    if not_above(outs.get(1)?.first().copied()?, FACE_PRESENCE_LOGIT_MIN) {
         return None;
     }
     let pts: Vec<(f32, f32)> = outs.first()?.chunks_exact(3).take(478).map(|c| crop.apply(c[0], c[1])).collect();
@@ -74,4 +74,31 @@ pub fn observe(det_net: &Plan, mesh_net: &Plan, img: &Rgb, anchors: &[(f32, f32)
         return None;
     }
     ear(&pts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Six eye points on a line of length `width` with lids one unit apart: ratio = 2 / (2 * width).
+    fn eye(width: f32) -> [(f32, f32); 6] {
+        [(0.0, 0.0), (0.25 * width, 0.5), (0.75 * width, 0.5), (width, 0.0), (0.75 * width, -0.5), (0.25 * width, -0.5)]
+    }
+
+    #[test]
+    fn eye_ratio_needs_a_real_eye_width() {
+        let idx = [0, 1, 2, 3, 4, 5];
+        let ratio = eye_ratio(&eye(2.0), idx).expect("a normal eye");
+        assert!((ratio - 0.5).abs() < 1e-6, "{ratio}");
+        // The width threshold is 1e-3 and the width must be above it; a NaN width fails closed.
+        let exact = [(0.0, 0.0), (0.0, 1.0), (0.0, 1.0), (1e-3, 0.0), (0.0, -1.0), (0.0, -1.0)];
+        assert_eq!(dist(exact[0], exact[3]).to_bits(), 1e-3_f32.to_bits(), "the test point has width exactly 1e-3");
+        assert!(eye_ratio(&exact, idx).is_none(), "exactly the threshold is not above it");
+        let mut above = exact;
+        above[3].0 = f32::from_bits(1e-3_f32.to_bits() + 1);
+        assert!(eye_ratio(&above, idx).is_some(), "just above the threshold");
+        assert!(eye_ratio(&eye(0.0), idx).is_none(), "no width");
+        assert!(eye_ratio(&eye(f32::NAN), idx).is_none(), "NaN width");
+        assert!(eye_ratio(&eye(2.0)[..5], idx).is_none(), "a missing point");
+    }
 }

@@ -181,10 +181,12 @@ fn sample(img: &Rgb, x: f32, y: f32) -> [f32; 3] {
     let (tx, ty) = (fx - x0, fy - y0);
     let (xi, yi) = (x0 as i64, y0 as i64);
     let px = |xx: i64, yy: i64| -> [f32; 3] {
-        if xx < 0 || yy < 0 || xx >= img.w as i64 || yy >= img.h as i64 {
+        // A negative coordinate has no `usize`: it is outside the image, so black.
+        let (Ok(xx), Ok(yy)) = (usize::try_from(xx), usize::try_from(yy)) else { return [0.0; 3] };
+        if xx >= img.w || yy >= img.h {
             return [0.0; 3];
         }
-        let i = (yy as usize * img.w + xx as usize) * 3;
+        let i = (yy * img.w + xx) * 3;
         match img.data.get(i..i + 3) {
             Some(p) => [f32::from(p[0]), f32::from(p[1]), f32::from(p[2])],
             None => [0.0; 3],
@@ -272,5 +274,22 @@ mod tests {
         // Shifted far outside the source: all black.
         let far = Affine { tx: 1000.0, ..id };
         assert!(warp(&img, &far, 16).iter().all(|&v| v == 0.0));
+    }
+
+    #[test]
+    fn sample_blends_with_black_outside_every_edge() {
+        // All-white 4x3 image: a sample half a pixel outside an edge is half white, further out it is black,
+        // whatever the sign or size of the coordinate.
+        let img = Rgb { w: 4, h: 3, data: vec![255; 4 * 3 * 3] };
+        let at = |x: f32, y: f32| sample(&img, x, y)[0];
+        assert!((at(2.0, 1.5) - 1.0).abs() < 1e-6, "inside");
+        for (x, y) in [(0.0, 1.5), (4.0, 1.5), (2.0, 0.0), (2.0, 3.0)] {
+            assert!((at(x, y) - 0.5).abs() < 1e-6, "{x},{y}: half a pixel outside an edge");
+        }
+        for (x, y) in
+            [(-1.5, 1.5), (5.5, 1.5), (2.0, -1.5), (2.0, 4.5), (-1e9, 1.5), (1e9, 1.5), (2.0, -1e9), (2.0, 1e9)]
+        {
+            assert!(at(x, y).abs() < 1e-6, "{x},{y}: outside is black");
+        }
     }
 }

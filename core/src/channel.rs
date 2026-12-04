@@ -14,6 +14,7 @@ pub use crate::detect::{MAX_FRAMES, MIN_FRAMES};
 /// A sealed frame is larger than its JPEG by 82 bytes; a webcam JPEG of this size is already generous.
 pub const MAX_SEALED_FRAME: usize = 256 * 1024;
 
+/// Why a set of sealed frames could not be opened.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ChannelError {
     /// Wrong number of frames, or one is empty or too large.
@@ -23,6 +24,7 @@ pub enum ChannelError {
 }
 
 /// The sealed-box context of frame `index` of `count` in `session_id`. The browser builds the same string.
+#[must_use]
 pub fn frame_context(session_id: &str, count: usize, index: usize) -> Vec<u8> {
     format!("bbn/verify/frames/v1/{session_id}/{count}/{index}").into_bytes()
 }
@@ -134,7 +136,7 @@ mod tests {
             fx["sealedFrames"].as_array().unwrap().iter().map(|f| B64.decode(f.as_str().unwrap()).unwrap()).collect();
         let frames =
             open_frames(&private, &text("sessionId"), &sealed).expect("the service opens what the browser sealed");
-        let hex: Vec<String> = frames.iter().map(|f| f.iter().map(|b| format!("{b:02x}")).collect()).collect();
+        let hex: Vec<String> = frames.iter().map(|f| crate::session::hex(f)).collect();
         let expected: Vec<String> =
             fx["plaintextHex"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
         assert_eq!(hex, expected);

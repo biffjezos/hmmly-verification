@@ -1,7 +1,8 @@
 //! JPEG decoding with hard limits, plus the small amount of image maths the models need:
 //! letterbox, bilinear affine warp and a tiny grayscale thumbnail. Everything is bounds-safe.
 
-use super::thresholds::*;
+use super::num::{f32_of, not_above};
+use super::thresholds::{MAX_PIXELS, MAX_SIDE, MIN_SIDE, STATIC_GRID};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;
@@ -81,7 +82,7 @@ pub fn gray_thumbnail(img: &Rgb) -> Vec<f32> {
                 }
             }
             if let Some(v) = out.get_mut(gy * g + gx) {
-                *v = if n == 0 { 0.0 } else { sum as f32 / n as f32 };
+                *v = if n == 0 { 0.0 } else { f32_of(sum) / f32_of(n) };
             }
         }
     }
@@ -121,17 +122,21 @@ impl Affine {
         })
     }
 
+    /// Leaves every point where it is (tests).
+    #[cfg(test)]
+    pub const IDENTITY: Self = Self { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: 0.0 };
+
     /// Length factor of the map (source pixels per output pixel for a warp).
     pub fn scale(&self) -> f32 {
         (self.a * self.d - self.b * self.c).abs().sqrt()
     }
 
     /// Map from a `size`x`size` crop image to frame pixels: the crop shows a square of side
-    /// `side` centred on `center`, turned by `rot` radians (crop +x points along angle `rot`).
-    pub fn crop(center: (f32, f32), side: f32, rot: f32, size: usize) -> Affine {
+    /// `span` centred on `center`, turned by `rot` radians (crop +x points along angle `rot`).
+    pub fn crop(center: (f32, f32), span: f32, rot: f32, size: usize) -> Affine {
         let (sin, cos) = rot.sin_cos();
-        let s = side / size as f32;
-        let h = side / 2.0;
+        let s = span / f32_of(size);
+        let h = span / 2.0;
         Affine {
             a: cos * s,
             b: -sin * s,
@@ -143,12 +148,17 @@ impl Affine {
     }
 }
 
+/// A crop is usable when its side (frame pixels) is finite and above one pixel; NaN is refused.
+pub fn crop_side_ok(side: f32) -> bool {
+    !not_above(side, 1.0) && side.is_finite()
+}
+
 /// Map from a `size`x`size` letterboxed square (frame scaled to fit, centred, zero padding)
 /// back to frame pixels.
 pub fn letterbox_to_frame(w: usize, h: usize, size: usize) -> Affine {
-    let k = size as f32 / w.max(h).max(1) as f32;
-    let pad_x = (size as f32 - w as f32 * k) / 2.0;
-    let pad_y = (size as f32 - h as f32 * k) / 2.0;
+    let k = f32_of(size) / f32_of(w.max(h).max(1));
+    let pad_x = (f32_of(size) - f32_of(w) * k) / 2.0;
+    let pad_y = (f32_of(size) - f32_of(h) * k) / 2.0;
     Affine { a: 1.0 / k, b: 0.0, c: 0.0, d: 1.0 / k, tx: -pad_x / k, ty: -pad_y / k }
 }
 
@@ -165,12 +175,20 @@ fn halve(img: &Rgb) -> Rgb {
                     sum += u32::from(img.data.get((sy * img.w + sx) * 3 + c).copied().unwrap_or(0));
                 }
                 if let Some(o) = data.get_mut((y * w + x) * 3 + c) {
-                    *o = ((sum + 2) / 4) as u8;
+                    // At most (4 * 255 + 2) / 4 = 255, so the conversion never saturates.
+                    *o = u8::try_from((sum + 2) / 4).unwrap_or(u8::MAX);
                 }
             }
         }
     }
     Rgb { w, h, data }
+}
+
+/// A whole float as an `i64`. The only float-to-integer cast of the detector: a Rust `as` from a float saturates
+/// and maps NaN to 0, so it cannot wrap or be undefined; the caller has already clamped the value to +-1e6.
+#[expect(clippy::cast_possible_truncation, reason = "float to int saturates in Rust and the value is pre-clamped")]
+fn to_i64(whole: f32) -> i64 {
+    whole as i64
 }
 
 fn sample(img: &Rgb, x: f32, y: f32) -> [f32; 3] {
@@ -179,12 +197,14 @@ fn sample(img: &Rgb, x: f32, y: f32) -> [f32; 3] {
     let fy = (y - 0.5).clamp(-1e6, 1e6);
     let (x0, y0) = (fx.floor(), fy.floor());
     let (tx, ty) = (fx - x0, fy - y0);
-    let (xi, yi) = (x0 as i64, y0 as i64);
+    let (xi, yi) = (to_i64(x0), to_i64(y0));
     let px = |xx: i64, yy: i64| -> [f32; 3] {
-        if xx < 0 || yy < 0 || xx >= img.w as i64 || yy >= img.h as i64 {
+        // A negative coordinate has no `usize`: it is outside the image, so black.
+        let (Ok(xx), Ok(yy)) = (usize::try_from(xx), usize::try_from(yy)) else { return [0.0; 3] };
+        if xx >= img.w || yy >= img.h {
             return [0.0; 3];
         }
-        let i = (yy as usize * img.w + xx as usize) * 3;
+        let i = (yy * img.w + xx) * 3;
         match img.data.get(i..i + 3) {
             Some(p) => [f32::from(p[0]), f32::from(p[1]), f32::from(p[2])],
             None => [0.0; 3],
@@ -220,7 +240,7 @@ pub fn warp(src: &Rgb, to_src: &Affine, size: usize) -> Vec<f32> {
     let mut out = Vec::with_capacity(size * size * 3);
     for y in 0..size {
         for x in 0..size {
-            let (sx, sy) = a.apply(x as f32 + 0.5, y as f32 + 0.5);
+            let (sx, sy) = a.apply(f32_of(x) + 0.5, f32_of(y) + 0.5);
             out.extend_from_slice(&sample(img, sx, sy));
         }
     }
@@ -266,11 +286,59 @@ mod tests {
             }
         }
         let img = Rgb { w: 64, h: 64, data };
-        let id = Affine { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: 0.0 };
+        let id = Affine::IDENTITY;
         let out = warp(&img, &id, 64);
         assert!(out[(10 * 64 + 5) * 3] > 0.99 && out[(10 * 64 + 60) * 3] < 0.01);
         // Shifted far outside the source: all black.
         let far = Affine { tx: 1000.0, ..id };
         assert!(warp(&img, &far, 16).iter().all(|&v| v == 0.0));
+    }
+
+    #[test]
+    fn a_crop_side_must_be_finite_and_above_one_pixel() {
+        let up = f32::from_bits(1.0_f32.to_bits() + 1);
+        let down = f32::from_bits(1.0_f32.to_bits() - 1);
+        for (side, ok) in [
+            (2.0, true),
+            (up, true),
+            (1.0, false),
+            (down, false),
+            (0.0, false),
+            (-3.0, false),
+            (f32::NAN, false),
+            (f32::INFINITY, false),
+            (f32::NEG_INFINITY, false),
+        ] {
+            assert_eq!(crop_side_ok(side), ok, "{side}");
+        }
+    }
+
+    #[test]
+    fn halve_rounds_the_block_mean_to_nearest() {
+        // One 2x2 block, one channel value per pixel in all three channels: mean 0.5 rounds up, 0.25 down.
+        let block = |v: [u8; 4]| Rgb { w: 2, h: 2, data: v.iter().flat_map(|&b| [b; 3]).collect() };
+        for (px, want) in [([1, 0, 0, 0], 0), ([1, 1, 0, 0], 1), ([1, 1, 1, 0], 1), ([255; 4], 255), ([0; 4], 0)] {
+            assert_eq!(halve(&block(px)).data, [want; 3], "{px:?}");
+        }
+    }
+
+    #[test]
+    fn sample_blends_with_black_outside_every_edge() {
+        // All-white 4x3 image: a sample half a pixel outside an edge is half white, further out it is black,
+        // whatever the sign or size of the coordinate.
+        let img = Rgb { w: 4, h: 3, data: vec![255; 4 * 3 * 3] };
+        let at = |x: f32, y: f32| sample(&img, x, y)[0];
+        assert!((at(2.0, 1.5) - 1.0).abs() < 1e-6, "inside");
+        for (x, y) in [(0.0, 1.5), (4.0, 1.5), (2.0, 0.0), (2.0, 3.0)] {
+            assert!((at(x, y) - 0.5).abs() < 1e-6, "{x},{y}: half a pixel outside an edge");
+        }
+        // Not a number stays not a number (never mistaken for a pixel); infinity is far outside.
+        assert!(at(f32::NAN, 1.5).is_nan() && at(2.0, f32::NAN).is_nan());
+        assert!(at(f32::INFINITY, 1.5).abs() < 1e-6 && at(2.0, f32::NEG_INFINITY).abs() < 1e-6);
+        for (x, y) in
+            [(-1.5, 1.5), (5.5, 1.5), (2.0, -1.5), (2.0, 4.5), (-1e9, 1.5), (1e9, 1.5), (2.0, -1e9), (2.0, 1e9)]
+        {
+            assert!(at(x, y).abs() < 1e-6, "{x},{y}: outside is black");
+        }
     }
 }

@@ -2,7 +2,10 @@
 //! observations (no models, no pixels), so the rules can be unit-tested directly.
 
 use super::boxes::iou;
-use super::thresholds::*;
+use super::thresholds::{
+    EAR_CLOSED_CEILING, EAR_CLOSED_RATIO, EAR_OPEN_RATIO, FIST_MAX_EXTENDED, FOUR_FINGERS_MIN_EXTENDED,
+    HAND_DISTINCT_IOU, MIN_FRAME_PERCENT, MIN_FRAMES_OK, OPEN_PALM_MIN_EXTENDED,
+};
 use super::{Challenge, Reason};
 
 /// One detected hand in one frame.
@@ -44,7 +47,8 @@ fn is_open(h: &HandObs) -> bool {
 }
 
 fn is_fist(h: &HandObs) -> bool {
-    h.extended <= FIST_MAX_EXTENDED
+    // `extended` is unsigned and FIST_MAX_EXTENDED is 0, so "at most" is "exactly".
+    h.extended == FIST_MAX_EXTENDED
 }
 
 fn frame_matches(challenge: Challenge, hands: &[HandObs]) -> bool {
@@ -65,7 +69,7 @@ fn median(values: &[f32]) -> f32 {
     let mut v = values.to_vec();
     v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let mid = v.len() / 2;
-    if v.len() % 2 == 1 { v[mid] } else { (v[mid - 1] + v[mid]) / 2.0 }
+    if v.len() % 2 == 1 { v[mid] } else { f32::midpoint(v[mid - 1], v[mid]) }
 }
 
 fn decide_blink(frames: &[FrameObs]) -> Reason {
@@ -101,6 +105,56 @@ pub fn decide(challenge: Challenge, frames: &[FrameObs]) -> Reason {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The detector averages two numbers with `f32::midpoint` (face, hand, median). It must give the very same bits
+    /// as the `(a + b) / 2.0` it replaced, for NaN, infinities, zeros, subnormals and the extremes alike, with one
+    /// documented exception: when `a + b` itself overflows f32 the old formula gave an infinity, the new one a
+    /// finite number. (That needs both inputs near 1e38; the detector's values are pixel coordinates and ratios, and
+    /// `face::ear` additionally refuses anything non-finite.)
+    #[test]
+    fn midpoint_gives_the_same_bits_as_the_average_it_replaced() {
+        let values = [
+            0.0,
+            -0.0,
+            1.0,
+            -1.0,
+            0.1,
+            0.3,
+            0.9,
+            123.456,
+            -987.25,
+            1e6,
+            1e-30,
+            f32::MIN_POSITIVE,
+            1e-45,
+            -1e-45,
+            1e30,
+            -1e30,
+            f32::MAX,
+            f32::MIN,
+            f32::EPSILON,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::NAN,
+        ];
+        for a in values {
+            for b in values {
+                // `* 0.5` is bit-for-bit `/ 2.0` (both are exact); it is spelled so to keep clippy's manual_midpoint quiet
+                let (old, new) = ((a + b) * 0.5, f32::midpoint(a, b));
+                if a.is_finite() && b.is_finite() && (a + b).is_infinite() {
+                    assert!(new.is_finite(), "{a} {b}: the overflow case is finite now");
+                } else {
+                    assert!(
+                        old.to_bits() == new.to_bits() || (old.is_nan() && new.is_nan()),
+                        "{a} {b}: {old} vs {new}"
+                    );
+                }
+            }
+        }
+        // and the median of an even count is that average
+        assert_eq!(median(&[4.0, 1.0, 3.0, 2.0]).to_bits(), 2.5_f32.to_bits());
+        assert_eq!(median(&[0.1, 0.3]).to_bits(), ((0.1_f32 + 0.3) * 0.5).to_bits());
+    }
 
     fn hand(x: f32, extended: u8) -> HandObs {
         HandObs { bbox: [x, 0.0, x + 100.0, 100.0], extended }

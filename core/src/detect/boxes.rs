@@ -1,5 +1,7 @@
 //! Anchors, box decoding and non-maximum suppression shared by the palm and face detectors
-//! (both are SSD-style MediaPipe nets with anchor width = height = 1).
+//! (both are SSD-style `MediaPipe` nets with anchor width = height = 1).
+
+use super::num::{f32_of, not_above};
 
 /// One detection in the detector's input pixel space.
 #[derive(Clone, Debug)]
@@ -20,7 +22,7 @@ pub fn anchors(layers: &[(usize, usize)]) -> Vec<(f32, f32)> {
         for y in 0..grid {
             for x in 0..grid {
                 for _ in 0..per_cell {
-                    out.push(((x as f32 + 0.5) / grid as f32, (y as f32 + 0.5) / grid as f32));
+                    out.push(((f32_of(x) + 0.5) / f32_of(grid), (f32_of(y) + 0.5) / f32_of(grid)));
                 }
             }
         }
@@ -64,7 +66,7 @@ pub fn nms(mut dets: Vec<Det>, thr: f32) -> Vec<Det> {
     kept
 }
 
-/// Decodes raw detector outputs. `raw` is [N, 4 + 2*n_kp] row-major, `logits` is [N].
+/// Decodes raw detector outputs. `raw` is [N, 4 + 2*`n_kp`] row-major, `logits` is [N].
 /// Result is in input pixels (`input` = 192 or 128). Rows are skipped if the slices are short.
 pub fn decode(
     raw: &[f32],
@@ -82,7 +84,7 @@ pub fn decode(
             break;
         };
         let score = sigmoid(logit);
-        if !(score > score_min) {
+        if not_above(score, score_min) {
             continue;
         }
         let cx = (row[0] / input + ax) * input;
@@ -124,7 +126,7 @@ mod tests {
     fn nms_keeps_best_of_overlapping_and_both_disjoint() {
         let kept = nms(vec![det(0.0, 0.0, 10.0, 10.0, 0.6), det(1.0, 1.0, 11.0, 11.0, 0.9)], 0.3);
         assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].score, 0.9);
+        assert_eq!(kept[0].score.to_bits(), 0.9_f32.to_bits(), "the score is kept exactly as given");
         let kept = nms(vec![det(0.0, 0.0, 10.0, 10.0, 0.6), det(50.0, 50.0, 60.0, 60.0, 0.9)], 0.3);
         assert_eq!(kept.len(), 2);
     }
@@ -138,5 +140,16 @@ mod tests {
         assert_eq!(d.len(), 1);
         assert!((d[0].x0 - (96.0 - 19.2)).abs() < 1e-3 && (d[0].y1 - (96.0 + 19.2)).abs() < 1e-3);
         assert!(decode(&raw, &[-5.0], &anchors, 192.0, 0, 0.5, 0.3).is_empty());
+    }
+
+    #[test]
+    fn a_score_at_the_minimum_or_not_a_number_is_dropped() {
+        let (anchors, raw) = ([(0.5, 0.5)], [0.0, 0.0, 38.4, 38.4]);
+        let min = sigmoid(5.0);
+        let below = f32::from_bits(min.to_bits() - 1);
+        assert!(decode(&raw, &[5.0], &anchors, 192.0, 0, min, 0.3).is_empty(), "exactly the minimum is not above it");
+        assert_eq!(decode(&raw, &[5.0], &anchors, 192.0, 0, below, 0.3).len(), 1, "just above the minimum is kept");
+        assert!(decode(&raw, &[f32::NAN], &anchors, 192.0, 0, 0.5, 0.3).is_empty(), "a NaN score fails closed");
+        assert!(decode(&raw, &[5.0], &anchors, 192.0, 0, f32::NAN, 0.3).is_empty(), "a NaN minimum rejects all");
     }
 }

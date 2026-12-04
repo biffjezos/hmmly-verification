@@ -176,7 +176,7 @@ impl<P: PoseCheck> Service<P> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
+    use std::{fmt::Write as _, sync::Mutex};
 
     use hmmly_auth_core::{AttestationVerifier, generate_ed25519};
 
@@ -356,7 +356,7 @@ mod tests {
     struct Capture;
     impl tracing::field::Visit for Capture {
         fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn fmt::Debug) {
-            LOG.with(|l| l.borrow_mut().push_str(&format!("{}={value:?};", field.name())));
+            LOG.with(|l| write!(l.borrow_mut(), "{}={value:?};", field.name()).unwrap());
         }
     }
     impl tracing::Subscriber for Capture {

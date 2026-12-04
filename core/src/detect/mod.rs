@@ -7,6 +7,7 @@ mod face;
 mod hand;
 mod image;
 mod net;
+mod num;
 mod pose;
 mod thresholds;
 
@@ -17,30 +18,47 @@ use std::time::Instant;
 
 use image::ImageError;
 use net::Plan;
+use num::f32_of;
 use pose::FrameObs;
-use thresholds::*;
+use thresholds::{MAX_THREADS, STATIC_EPS, STATIC_MIN_CHANGED_PERCENT};
 // One definition of the frame bounds: the channel and the HTTP layer use the same numbers as the detector.
 pub use thresholds::{MAX_FRAMES, MIN_FRAMES};
 
+/// What the person is asked to show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Challenge {
+    /// One hand with four fingers extended.
     FourFingers,
+    /// A fist and an open palm.
     FistAndPalm,
+    /// Both palms open.
     BothPalms,
+    /// A blink of the eyes.
     Blink,
 }
 
+/// The coarse outcome of a check: the only detail a caller (and so a client) ever gets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
+    /// The challenge was shown.
     Passed,
+    /// Fewer than `MIN_FRAMES` frames.
     TooFewFrames,
+    /// More than `MAX_FRAMES` frames.
     TooManyFrames,
+    /// A frame is not a decodable JPEG.
     BadImage,
+    /// A frame is larger than the decoder accepts.
     ImageTooLarge,
+    /// The frames show no movement (a still picture).
     Static,
+    /// No hand was seen in enough frames.
     NoHand,
+    /// A hand was seen but not in the asked pose.
     WrongPose,
+    /// No face was seen in enough frames.
     NoFace,
+    /// A face was seen but did not blink.
     NoBlink,
 }
 
@@ -66,7 +84,9 @@ impl Reason {
 /// The only thing callers learn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Verdict {
+    /// Whether the challenge was shown.
     pub passed: bool,
+    /// Why (`Reason::Passed` exactly when `passed`).
     pub reason: Reason,
 }
 
@@ -88,13 +108,13 @@ pub struct Detector {
 /// (`models/SHA256SUMS` pins it, CI and a test check it).
 #[derive(Clone, Copy)]
 pub struct Models<'a> {
-    /// MediaPipe palm detector.
+    /// `MediaPipe` palm detector.
     pub palm_detection: &'a [u8],
-    /// MediaPipe hand landmarks.
+    /// `MediaPipe` hand landmarks.
     pub hand_landmarks: &'a [u8],
-    /// MediaPipe BlazeFace short-range face detector.
+    /// `MediaPipe` `BlazeFace` short-range face detector.
     pub face_detector: &'a [u8],
-    /// MediaPipe face landmarks.
+    /// `MediaPipe` face landmarks.
     pub face_landmarks: &'a [u8],
 }
 
@@ -183,7 +203,11 @@ impl Detector {
                 Err(ImageError::Bad) => return verdict(Reason::BadImage),
             }
         }
-        tracing::debug!(frames = frames.len(), elapsed_ms = started.elapsed().as_millis() as u64, "detect finished");
+        tracing::debug!(
+            frames = frames.len(),
+            elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            "detect finished"
+        );
         verdict(pose::decide(challenge, &obs))
     }
 
@@ -208,7 +232,7 @@ fn is_static(grays: &[Vec<f32>]) -> bool {
         .windows(2)
         .filter(|w| {
             let sum: f32 = w[0].iter().zip(&w[1]).map(|(a, b)| (a - b).abs()).sum();
-            sum / w[0].len().max(1) as f32 > STATIC_EPS
+            sum / f32_of(w[0].len().max(1)) > STATIC_EPS
         })
         .count();
     changed * 100 < STATIC_MIN_CHANGED_PERCENT * pairs
@@ -221,7 +245,7 @@ where
     T: Send,
     F: Fn(&[u8]) -> Result<T, ImageError> + Sync,
 {
-    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let workers = cores.min(MAX_THREADS).min(frames.len()).max(1);
     let next = AtomicUsize::new(0);
     let slots: Mutex<Vec<Option<Result<T, ImageError>>>> = Mutex::new(frames.iter().map(|_| None).collect());
@@ -241,11 +265,11 @@ where
         // Spawned threads get a roomy stack for the nets; the caller works too, so a failed
         // spawn only means less parallelism.
         for _ in 1..workers {
-            let _ = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, &work);
+            let _ = std::thread::Builder::new().stack_size(16 << 20).spawn_scoped(scope, work);
         }
         work();
     });
-    let slots = slots.into_inner().unwrap_or_else(|p| p.into_inner());
+    let slots = slots.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
     slots.into_iter().map(|s| s.unwrap_or(Err(ImageError::Bad))).collect()
 }
 

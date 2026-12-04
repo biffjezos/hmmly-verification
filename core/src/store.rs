@@ -107,7 +107,7 @@ impl MemoryStore {
     }
 
     fn map(&self) -> std::sync::MutexGuard<'_, HashMap<String, Headshot>> {
-        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+        self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -138,8 +138,11 @@ pub mod conformance {
         SealedHeadshot::from_bytes(bytes).expect("a valid shape")
     }
 
-    /// Panics with a message naming the rule a store breaks. The store should be empty for the accounts
-    /// `conformance-a` and `conformance-b`; they are deleted again at the end.
+    /// Runs the checks against `store`, which should be empty for the accounts `conformance-a` and `conformance-b`;
+    /// they are deleted again at the end.
+    ///
+    /// # Panics
+    /// With a message naming the rule a store breaks.
     pub async fn run<S: HeadshotStore>(store: &S) {
         let (a, b) = ("conformance-a", "conformance-b");
         assert_eq!(store.get(a).await.unwrap(), None, "a missing headshot reads as None");

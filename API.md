@@ -42,8 +42,11 @@ who may call, and the headshot rules (a registered account only; store a `Sealed
 - `Sessions::take(now, id, owner) -> Option<Session>`: single use. `None` for an unknown id, another owner (who also
   does not consume it), or an expired one. Sessions live `TTL` (120 s); at exactly `TTL` they are expired.
 - **`now` is the caller's clock** and must be a monotonic `std::time::Instant` taken in the same process. The library
-  never reads a clock for sessions: a clock that stands still or runs backwards lengthens sessions, and one that
-  never advances means they never expire.
+  never reads a clock for sessions. `take` fails closed: a `now` EARLIER than the session's opening (a clock that
+  ran backwards) counts as expired for the owner's own call. `open`'s sweep drops only sessions that are provably
+  expired and never a session on a caller's older clock reading (another request may have opened it with a later
+  `now` while this one waited for the lock). A clock that stands still means sessions never expire. `take` removes
+  the session even when it is expired (a stranger's call never removes it).
 - `pick_challenge()` uses the operating system's random source; `wire_name(challenge)` gives the name the browser
   knows (`fingers_4`, `fist_and_palm`, `both_palms`, `blink`).
 

@@ -11,6 +11,7 @@
 - `detect::Models` (the four ONNX files) is handed to `Detector::new(&Models)`; `Models::EMBEDDED` is the set compiled into the crate (checksum test and CI step unchanged). `Detector::load()` is gone. **Breaking vs bbn's module.**
 - `Sessions::open` and `Sessions::take` take the caller's `Instant` (`now`); the library no longer reads a clock for sessions, so expiry is tested without sleeping. **Breaking vs bbn's module.**
 - `store::MemoryStore` exists only with feature `testing` (or in the crate's own tests), so a production build cannot contain it.
+- Removed: the leftover `verification-service/` directory (bbn's old HTTP/Mongo service, not a workspace member, not built by CI, still on the old `Sessions::open` call shape). The library holds the logic; the HTTP routes, store and mode stay in bbn. History keeps the files.
 
 ## To remove in bbn when it adopts this library
 This list is the cross-repo duplication the gate tracks; it ends only when bbn deletes its copies.

@@ -1,6 +1,7 @@
 //! JPEG decoding with hard limits, plus the small amount of image maths the models need:
 //! letterbox, bilinear affine warp and a tiny grayscale thumbnail. Everything is bounds-safe.
 
+use super::num::f32_of;
 use super::thresholds::{MAX_PIXELS, MAX_SIDE, MIN_SIDE, STATIC_GRID};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
@@ -81,7 +82,7 @@ pub fn gray_thumbnail(img: &Rgb) -> Vec<f32> {
                 }
             }
             if let Some(v) = out.get_mut(gy * g + gx) {
-                *v = if n == 0 { 0.0 } else { sum as f32 / n as f32 };
+                *v = if n == 0 { 0.0 } else { f32_of(sum) / f32_of(n) };
             }
         }
     }
@@ -130,7 +131,7 @@ impl Affine {
     /// `span` centred on `center`, turned by `rot` radians (crop +x points along angle `rot`).
     pub fn crop(center: (f32, f32), span: f32, rot: f32, size: usize) -> Affine {
         let (sin, cos) = rot.sin_cos();
-        let s = span / size as f32;
+        let s = span / f32_of(size);
         let h = span / 2.0;
         Affine {
             a: cos * s,
@@ -146,9 +147,9 @@ impl Affine {
 /// Map from a `size`x`size` letterboxed square (frame scaled to fit, centred, zero padding)
 /// back to frame pixels.
 pub fn letterbox_to_frame(w: usize, h: usize, size: usize) -> Affine {
-    let k = size as f32 / w.max(h).max(1) as f32;
-    let pad_x = (size as f32 - w as f32 * k) / 2.0;
-    let pad_y = (size as f32 - h as f32 * k) / 2.0;
+    let k = f32_of(size) / f32_of(w.max(h).max(1));
+    let pad_x = (f32_of(size) - f32_of(w) * k) / 2.0;
+    let pad_y = (f32_of(size) - f32_of(h) * k) / 2.0;
     Affine { a: 1.0 / k, b: 0.0, c: 0.0, d: 1.0 / k, tx: -pad_x / k, ty: -pad_y / k }
 }
 
@@ -230,7 +231,7 @@ pub fn warp(src: &Rgb, to_src: &Affine, size: usize) -> Vec<f32> {
     let mut out = Vec::with_capacity(size * size * 3);
     for y in 0..size {
         for x in 0..size {
-            let (sx, sy) = a.apply(x as f32 + 0.5, y as f32 + 0.5);
+            let (sx, sy) = a.apply(f32_of(x) + 0.5, f32_of(y) + 0.5);
             out.extend_from_slice(&sample(img, sx, sy));
         }
     }

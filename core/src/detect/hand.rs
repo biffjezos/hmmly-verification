@@ -3,6 +3,7 @@
 use super::boxes;
 use super::image::{Affine, Rgb, letterbox_to_frame, warp};
 use super::net::{self, Plan};
+use super::num::f32_of;
 use super::pose::{HandObs, distinct_hands};
 use super::thresholds::{
     FINGER_MARGIN, HAND_PRESENCE_MIN, MAX_PALMS, PALM_ENLARGE, PALM_NMS_IOU, PALM_SCORE_MIN, PALM_SHIFT_UP,
@@ -44,7 +45,7 @@ fn hand_crop(kps: &[(f32, f32)]) -> Option<Affine> {
     // Crop "up" (local -y) must map to the wrist->middle direction.
     let rot = (mid.1 - wrist.1).atan2(mid.0 - wrist.0) + std::f32::consts::FRAC_PI_2;
     let (sin, cos) = rot.sin_cos();
-    let n = kps.len().min(7) as f32;
+    let n = f32_of(kps.len().min(7));
     let c0 = (kps.iter().take(7).map(|p| p.0).sum::<f32>() / n, kps.iter().take(7).map(|p| p.1).sum::<f32>() / n);
     // Palm keypoints in the turned frame, to get the box the reference measures.
     let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
@@ -70,7 +71,7 @@ pub fn observe(palm_net: &Plan, lm_net: &Plan, img: &Rgb, anchors: &[(f32, f32)]
     let input = warp(img, &to_frame, PALM_SIDE);
     let Some(outs) = net::run(palm_net, PALM_SIDE, &input) else { return Vec::new() };
     let (Some(raw), Some(logits)) = (outs.first(), outs.get(1)) else { return Vec::new() };
-    let mut palms = boxes::decode(raw, logits, anchors, PALM_SIDE as f32, 7, PALM_SCORE_MIN, PALM_NMS_IOU);
+    let mut palms = boxes::decode(raw, logits, anchors, f32_of(PALM_SIDE), 7, PALM_SCORE_MIN, PALM_NMS_IOU);
     palms.truncate(MAX_PALMS);
 
     let mut hands = Vec::new();
@@ -111,7 +112,7 @@ mod tests {
         p[3] = (0.3 + 0.6 * t, -0.5);
         p[4] = (0.3 + 0.9 * t, -0.6);
         for (f, &ext) in extended.iter().enumerate() {
-            let x = -0.3 + 0.2 * f as f32;
+            let x = -0.3 + 0.2 * f32_of(f);
             // Middle finger base (index 9) must sit one unit from the wrist.
             let base = if f == 1 { -1.0 } else { -0.95 };
             let i = 5 + 4 * f;

@@ -3,6 +3,7 @@
 use super::boxes;
 use super::image::{Affine, Rgb, letterbox_to_frame, warp};
 use super::net::{self, Plan};
+use super::num::f32_of;
 use super::thresholds::{FACE_ENLARGE, FACE_NMS_IOU, FACE_PRESENCE_LOGIT_MIN, FACE_SCORE_MIN};
 
 const DET_SIDE: usize = 128;
@@ -49,7 +50,7 @@ pub fn observe(det_net: &Plan, mesh_net: &Plan, img: &Rgb, anchors: &[(f32, f32)
     let to_frame = letterbox_to_frame(img.w, img.h, DET_SIDE);
     let input: Vec<f32> = warp(img, &to_frame, DET_SIDE).into_iter().map(detector_norm).collect();
     let outs = net::run(det_net, DET_SIDE, &input)?;
-    let faces = boxes::decode(outs.first()?, outs.get(1)?, anchors, DET_SIDE as f32, 6, FACE_SCORE_MIN, FACE_NMS_IOU);
+    let faces = boxes::decode(outs.first()?, outs.get(1)?, anchors, f32_of(DET_SIDE), 6, FACE_SCORE_MIN, FACE_NMS_IOU);
     let best = faces.first()?;
     let (e0, e1) = (
         to_frame.apply(best.kps.first()?.0, best.kps.first()?.1),

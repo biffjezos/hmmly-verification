@@ -7,6 +7,7 @@ mod face;
 mod hand;
 mod image;
 mod net;
+mod num;
 mod pose;
 mod thresholds;
 
@@ -17,6 +18,7 @@ use std::time::Instant;
 
 use image::ImageError;
 use net::Plan;
+use num::f32_of;
 use pose::FrameObs;
 use thresholds::{MAX_THREADS, STATIC_EPS, STATIC_MIN_CHANGED_PERCENT};
 // One definition of the frame bounds: the channel and the HTTP layer use the same numbers as the detector.
@@ -230,7 +232,7 @@ fn is_static(grays: &[Vec<f32>]) -> bool {
         .windows(2)
         .filter(|w| {
             let sum: f32 = w[0].iter().zip(&w[1]).map(|(a, b)| (a - b).abs()).sum();
-            sum / w[0].len().max(1) as f32 > STATIC_EPS
+            sum / f32_of(w[0].len().max(1)) > STATIC_EPS
         })
         .count();
     changed * 100 < STATIC_MIN_CHANGED_PERCENT * pairs

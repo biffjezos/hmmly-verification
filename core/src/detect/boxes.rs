@@ -1,6 +1,8 @@
 //! Anchors, box decoding and non-maximum suppression shared by the palm and face detectors
 //! (both are SSD-style `MediaPipe` nets with anchor width = height = 1).
 
+use super::num::f32_of;
+
 /// One detection in the detector's input pixel space.
 #[derive(Clone, Debug)]
 pub struct Det {
@@ -20,7 +22,7 @@ pub fn anchors(layers: &[(usize, usize)]) -> Vec<(f32, f32)> {
         for y in 0..grid {
             for x in 0..grid {
                 for _ in 0..per_cell {
-                    out.push(((x as f32 + 0.5) / grid as f32, (y as f32 + 0.5) / grid as f32));
+                    out.push(((f32_of(x) + 0.5) / f32_of(grid), (f32_of(y) + 0.5) / f32_of(grid)));
                 }
             }
         }

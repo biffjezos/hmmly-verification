@@ -50,6 +50,5 @@ counts as a standards regression. Each row is removed in its own commit; remove 
 
 | Allow in `core/Cargo.toml` | Why | Removed by |
 |---|---|---|
-| `cast_precision_loss` | the remaining findings in the detector | 4g, own commit, detector tests green |
 | `missing_errors_doc` | allowed by the workspace too; goes with the switch to `[lints] workspace = true` | last 4g commit |
 | `neg_cmp_op_on_partial_ord` | PERMANENT: `!(x > t)` is true for NaN, so a NaN score fails closed; `<=` would let NaN pass. Keep a comment at each use. | never |

@@ -24,4 +24,4 @@ The OpenCV Zoo files were fetched on 2026-12-02 from
 - The two face conversions are derivative works of the Google models under the same licence. Changes: format
   conversion from TFLite to ONNX (float16 weights stored as float32), no retraining.
 
-Accuracy on real webcam frames has not been measured yet. See `docs/verification-service.md`.
+Accuracy on real webcam frames has not been measured yet. See `docs/verification-service.md` in the bbn repository (not in this one).

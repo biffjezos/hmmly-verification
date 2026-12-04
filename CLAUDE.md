@@ -29,6 +29,7 @@ messages) and the first consumer (bbn, which keeps the binary, HTTP routes, Mong
 - `API.md` is the only thing consumers read. Keep it accurate with every change.
 - `CHANGELOG.md` for every release. Semver git tags `vX.Y.Z`. While < 1.0 a breaking change bumps the minor version.
 - Consumers pin a tag, never a branch. Change requests arrive as GitHub issues or agent messages.
+- A tag never moves once a consumer has pinned it (tag plus lock commit). A fix is a new version, never a re-pointed tag.
 - This repo is public: never put secrets, keys, real emails or user data in code, tests, issues or commits.
 
 ## Working rules

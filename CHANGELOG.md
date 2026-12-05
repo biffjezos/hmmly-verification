@@ -4,6 +4,11 @@
 
 ## Unreleased
 
+## 0.1.2 (the owner tags `v0.1.2`)
+### Changed
+- `hmmly-auth-core` v0.5.0 -> v0.6.0 (git tag, lock commit 123ddf655149da96d3f8e13b4afcbd073c122403), so a consumer that adopts hmmly-auth v0.6.0 has one `hmmly-auth-core` in its lock. No source change was needed: the attestation API this crate uses (`Attestation`, `AttestationSigner`, `AttestationVerifier`) is untouched. `deny.toml` is unchanged (same repository).
+- Public API, claims, audiences and lifetimes unchanged. Nothing to migrate beyond pinning `v0.1.2`.
+
 ## 0.1.1 (the owner tags `v0.1.1`)
 ### Changed
 - `Detector::embedded()` hashes the four embedded models against pinned SHA-256 digests (constants in the crate, kept equal to `core/models/SHA256SUMS` by a test) before loading, and fails closed with `model_hash_mismatch: <file>` on a difference. About 13 MB hashed at startup. The digests are compiled in, so this guards against a swapped or corrupted model file in a vendored copy or build pipeline, not against someone who can change the library source.

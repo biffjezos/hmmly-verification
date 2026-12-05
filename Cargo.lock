@@ -663,8 +663,8 @@ dependencies = [
 
 [[package]]
 name = "hmmly-auth-core"
-version = "0.5.0"
-source = "git+https://github.com/biffjezos/hmmly-auth?tag=v0.5.0#dbeb3ef5402e76cc34633bb6eb3e3789caec033c"
+version = "0.6.0"
+source = "git+https://github.com/biffjezos/hmmly-auth?tag=v0.6.0#123ddf655149da96d3f8e13b4afcbd073c122403"
 dependencies = [
  "jsonwebtoken",
  "ring",
@@ -689,7 +689,7 @@ dependencies = [
 
 [[package]]
 name = "hmmly-verification-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64",
  "hmmly-auth-core",

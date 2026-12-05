@@ -1,7 +1,7 @@
 # API (`hmmly-verification-core` 0.1.0)
 
 > **Review status:** written and reviewed only by AI agents; no independent human review. Pre-1.0: a breaking change
-> bumps the minor version. Pin the tag `v0.1.1` (created by the owner); this file describes that release.
+> bumps the minor version. Pin the tag `v0.1.2` (created by the owner); this file describes that release.
 
 Consumers pin a git tag, never a branch. The crate has no database, HTTP framework, global state or environment
 reads: the application hands in models, time, keys and storage.
